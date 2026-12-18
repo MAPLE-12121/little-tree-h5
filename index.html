@@ -203,6 +203,12 @@
   #nyWriteCard .btn { margin-top: 8px; }
   #nyOut .btn { margin-top: 8px; }
   .ny-ok { font-size: 12.5px; color: var(--green); margin: 8px 0 0; font-weight: 700; }
+  #nyCode { text-align: center; letter-spacing: 4px; font-weight: 800; text-transform: uppercase; }
+  .bless-item { padding: 12px; border-radius: 12px; background: #241820; border: 1px solid var(--line); margin-top: 8px; }
+  .bless-head { font-weight: 800; font-size: 14px; }
+  .bless-opened { font-size: 11px; color: var(--dim); font-weight: 600; margin-left: 6px; }
+  .bless-item .ny-count { margin: 4px 0 0; }
+  .bless-open { margin-top: 6px; }
 </style>
 </head>
 <body>
@@ -233,6 +239,10 @@
   <!-- 树卡片 -->
   <section id="treeView" class="hidden">
     <div class="card" id="treeCard"></div>
+    <div class="card" id="treeBlessCard">
+      <h2>💌 收到的跨年祝福</h2>
+      <div id="treeBlessBody"><p class="sub">加载中…</p></div>
+    </div>
     <div id="ownerShare"></div>
     <div class="card" id="treeRankCard">
       <h2>🏆 默契排行榜 <small class="rank-live">实时更新</small></h2>
@@ -505,6 +515,7 @@
       }
     }
     refreshTreeRank();
+    refreshBlessings();
   }
 
   function drawSceneCanvas() {
@@ -779,11 +790,12 @@
     out += '</div>';
     out += '<div class="card" id="nyWriteCard">' +
       '<h2>💌 答完题啦！给朋友写一封跨年祝福</h2>' +
-      '<p class="sub">这封祝福会<b>锁起来</b>：朋友要到 <b>2027 年 1 月 1 日 0 点</b> 跨年的时候，把刚才这 ' + quizItems.length + ' 道题再做一遍（猜猜你当时选了哪个），答完才能拆开～</p>' +
-      '<input id="nyFrom" maxlength="10" autocomplete="off" placeholder="署名（比如：小朱）" />' +
+      '<p class="sub">填上朋友的<b>树屋号</b>，祝福会<b>直接送进 TA 的树屋</b>：TA 打开自己的树屋就能看到，但要等到 <b>2027 年 1 月 1 日 0 点</b> 跨年时，把刚才这 ' + quizItems.length + ' 道题再做一遍才能拆开～<br/>（朋友还没有树屋号？让 TA 在手机首页点「🏠 创建我自己的树屋」就有啦）</p>' +
+      '<input id="nyCode" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="朋友的树屋号（6 位，比如 EHXCPF）" />' +
+      '<input id="nyFrom" maxlength="10" autocomplete="off" placeholder="你的署名（比如：小朱）" />' +
       '<textarea id="nyText" maxlength="40" placeholder="写一句跨年祝福（40 字内）"></textarea>' +
       '<p id="nyErr" class="err"></p>' +
-      '<button id="nyMake" class="btn gold" type="button">🔒 生成跨年祝福</button>' +
+      '<button id="nyMake" class="btn gold" type="button">🔒 送进 TA 的树屋</button>' +
       '<div id="nyOut"></div>' +
       '</div>';
     out += '<div class="card" id="rankCard">' +
@@ -818,68 +830,112 @@
   }
 
   function setupNyWriteCard() {
+    var codeEl = $('nyCode');
     var fromEl = $('nyFrom');
     var textEl = $('nyText');
     var btn = $('nyMake');
-    if (!fromEl || !textEl || !btn) return;
-    try { if (!fromEl.value) fromEl.value = localStorage.getItem('lt_h5_ranknick') || localStorage.getItem(NKEY) || ''; } catch (e) {}
+    if (!codeEl || !fromEl || !textEl || !btn) return;
+    try {
+      if (!fromEl.value) fromEl.value = localStorage.getItem('lt_h5_ranknick') || localStorage.getItem(NKEY) || '';
+      if (!codeEl.value) { var lastTo = localStorage.getItem('lt_h5_bless_to'); if (lastTo) codeEl.value = lastTo; }
+    } catch (e) {}
     btn.addEventListener('click', function () {
       var err = $('nyErr');
-      var text = (textEl.value || '').trim().replace(/\s+/g, ' ').slice(0, 40);
-      if (!text) { if (err) err.textContent = '先写一句祝福语吧～'; textEl.focus(); return; }
-      var from = (fromEl.value || '').trim().replace(/\s+/g, ' ').slice(0, 10) || '神秘朋友';
-      var items = nyItemsFromQuiz();
-      var codeNy = 'NY1-' + b64uEncode(JSON.stringify({ v: 1, f: from, t: text, i: items }));
-      var link = location.origin + location.pathname + '?ny=' + encodeURIComponent(codeNy);
-      if (err) err.textContent = '';
-      var card = makeCardWithQr(link, {
-        title: '跨年祝福',
-        subtitle: '写给朋友的一封跨年祝福 · 跨年零点拆开',
-        line1: '这封信要等到跨年零点才能拆开',
-        line2: '先扫码收藏 · 跨年做完 10 道题就能看',
-        qrCaption: '手机扫一扫 · 收藏这封跨年信',
-        footer1: '《小树的冬日世界》 · 跨年祝福',
-        footer2: '—— ' + from + ' 送你的跨年祝福'
-      }, 'nyCard');
       var out = $('nyOut');
-      if (!out) return;
-      var html = '<p class="sub" style="margin-top:10px"><b>你的跨年祝福做好啦！</b>把这张卡片或链接发给朋友（朋友跨年才能拆开）：</p>';
-      if (card) {
-        html += '<img id="nyCard" class="quiz-card-img" src="' + card + '" alt="跨年祝福卡片" />';
-        html += '<p class="sub" style="font-size:12px">↑ 长按图片也能保存</p>';
-        html += '<button id="nySave" class="btn primary" type="button">💾 保存图片</button>';
-      }
-      html += '<textarea id="nyLink" class="quiz-link" readonly rows="3" style="margin-top:10px">' + esc(link) + '</textarea>';
-      html += '<button id="nyCopy" class="btn gold" type="button">复制跨年祝福链接</button>';
-      out.innerHTML = html;
-      var saveB = $('nySave');
-      if (saveB) saveB.addEventListener('click', function () {
-        try {
-          var imgEl = $('nyCard');
-          if (!imgEl) return;
-          var d = new Date();
-          var aEl = document.createElement('a');
-          aEl.href = imgEl.src;
-          aEl.download = '跨年祝福-' + d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate() + '.png';
-          document.body.appendChild(aEl);
-          aEl.click();
-          aEl.remove();
-          saveB.textContent = '已保存～（没看到？长按图片保存）';
-          setTimeout(function () { var bb = $('nySave'); if (bb) bb.textContent = '💾 保存图片'; }, 2400);
-        } catch (e) {}
+      var target = (codeEl.value || '').trim().toUpperCase().replace(/\s+/g, '');
+      var text = (textEl.value || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+      var from = (fromEl.value || '').trim().replace(/\s+/g, ' ').slice(0, 10) || '神秘朋友';
+      if (!/^[A-Z0-9]{6}$/.test(target)) { if (err) { err.className = 'err'; err.textContent = '树屋号是 6 位字母数字（比如 EHXCPF），检查一下～'; } codeEl.focus(); return; }
+      if (!text) { if (err) { err.className = 'err'; err.textContent = '先写一句祝福语吧～'; } textEl.focus(); return; }
+      var items = nyItemsFromQuiz();
+      btn.disabled = true;
+      if (err) { err.className = 'sub'; err.textContent = '正在送进树屋…'; }
+      rpc('send_tree_blessing', { p_code: target, p_from: from, p_text: text, p_items: items }).then(function (res) {
+        if (!res || !res.ok) {
+          var e2 = (res && res.error) || 'network';
+          var msg = e2 === 'no_tree' ? ('没有找到树屋号「' + target + '」：让朋友先在手机首页点「🏠 创建我自己的树屋」，把 TA 的树屋号发给你～')
+            : e2 === 'bad_code' ? '树屋号是 6 位字母数字，检查一下～'
+            : e2 === 'full' ? '这棵树屋的祝福信箱满啦，换一个朋友吧～'
+            : e2 === 'empty_text' ? '先写一句祝福语吧～'
+            : '发送失败：网络不太好，稍后再试试～';
+          throw new Error(msg);
+        }
+        try { localStorage.setItem('lt_h5_bless_to', target); localStorage.setItem('lt_h5_ranknick', from); } catch (e) {}
+        if (err) { err.className = 'err'; err.textContent = ''; }
+        if (out) {
+          out.innerHTML = '<p class="ny-ok">🎉 祝福已经送进树屋 <b>' + esc(target) + '</b> 啦！<br/>TA 打开自己的树屋页就能看到；要等到 2027 年 1 月 1 日 0 点跨年时，做完 ' + items.length + ' 道默契题就能拆开～</p>';
+        }
+        btn.textContent = '🔒 再送一封到 TA 的树屋';
+      }).catch(function (e) {
+        var em = (e && e.message) || '';
+        var heads = ['没有找到', '树屋号是', '这棵树屋', '先写一句'];
+        var isMine = false;
+        for (var i = 0; i < heads.length; i++) if (em.indexOf(heads[i]) === 0) isMine = true;
+        if (err) { err.className = 'err'; err.textContent = isMine ? em : '发送失败：网络不太好，或祝福信箱还没初始化，稍后再试试～'; }
+      }).then(function () {
+        btn.disabled = false;
       });
-      var copyB = $('nyCopy');
-      if (copyB) copyB.addEventListener('click', function () {
-        copyPlain(link, function (ok) {
-          var bb = $('nyCopy');
-          if (!bb) return;
-          bb.textContent = ok ? '已复制！发给朋友吧～' : '复制失败，请长按上面的链接手动复制';
-          setTimeout(function () { var b2 = $('nyCopy'); if (b2) b2.textContent = '复制跨年祝福链接'; }, 2200);
-        });
-      });
-      var ta = $('nyLink');
-      if (ta) ta.addEventListener('focus', function () { ta.select(); });
     });
+  }
+
+  /* ---------------- 树屋里的跨年祝福（?code= 树屋页）：朋友送进来的祝福，跨年做完 10 道题才能拆 ---------------- */
+  var treeBlessings = [];
+  var nyBlessId = null;
+
+  function refreshBlessings() {
+    if (!code) return;
+    rpc('get_tree_blessings', { p_code: code }).then(function (res) {
+      var body = $('treeBlessBody');
+      if (!body) return;
+      var list = (res && res.blessings) || [];
+      treeBlessings = list;
+      if (!list.length) {
+        body.innerHTML = '<p class="sub">还没有收到祝福～ 朋友扫你的答题二维码、答完题后，可以给你写一封跨年祝福直接送进你的树屋～</p>';
+        return;
+      }
+      var html = '';
+      var now = Date.now();
+      for (var i = 0; i < list.length; i++) {
+        var bl = list[i];
+        var n = (bl.items && bl.items.length) ? bl.items.length : 3;
+        html += '<div class="bless-item">';
+        html += '<div class="bless-head">💌 来自 <b>' + esc(bl.from) + '</b> 的跨年祝福' + (bl.opened_at ? '<span class="bless-opened">已拆开</span>' : '') + '</div>';
+        if (now < NY_OPEN_AT) {
+          html += '<p class="sub" style="margin:4px 0 6px">要等到 <b>2027 年 1 月 1 日 0 点</b> 跨年的时候，做完 ' + n + ' 道默契题才能拆开～</p>';
+          html += '<div class="ny-count bless-left">' + fmtLeft(NY_OPEN_AT - now) + '</div>';
+        } else {
+          html += '<p class="sub" style="margin:4px 0 6px">跨年啦！做完 ' + n + ' 道默契题（猜猜 TA 当时选了哪个），就能拆开这封信～</p>';
+          html += '<button class="btn gold bless-open" type="button" data-id="' + esc(String(bl.id)) + '">拆开祝福</button>';
+        }
+        html += '</div>';
+      }
+      body.innerHTML = html;
+      var btns = body.querySelectorAll('.bless-open');
+      for (var k = 0; k < btns.length; k++) {
+        btns[k].addEventListener('click', function (e) {
+          openBlessing(Number(e.currentTarget.getAttribute('data-id')));
+        });
+      }
+    }).catch(function () {
+      var body = $('treeBlessBody');
+      if (body && !body.querySelector('.bless-item')) body.innerHTML = '<p class="sub">祝福信箱暂时加载不了，稍后会自动重试～</p>';
+    });
+  }
+
+  function openBlessing(id) {
+    var bl = null;
+    for (var i = 0; i < treeBlessings.length; i++) {
+      if (Number(treeBlessings[i].id) === Number(id)) { bl = treeBlessings[i]; break; }
+    }
+    if (!bl) return;
+    var items = [];
+    var src = bl.items || [];
+    for (var k = 0; k < src.length; k++) {
+      var p = src[k];
+      if (Array.isArray(p) && p.length === 2 && typeof p[0] === 'string' && typeof p[1] === 'number') items.push([p[0], p[1]]);
+    }
+    nyBlessId = bl.id;
+    beginNewYear({ from: bl.from || '神秘朋友', text: bl.text || '', items: items });
   }
 
   /* ---------------- 默契排行榜（Supabase quiz_scores：按答对题数排名） ---------------- */
@@ -923,7 +979,6 @@
     var qid = '';
     var nickInput = $('rankNick');
     var submitBtn = $('rankSubmit');
-    var listEl0 = $('rankList');
     try { if (nickInput) nickInput.value = localStorage.getItem('lt_h5_ranknick') || localStorage.getItem(NKEY) || ''; } catch (e) {}
 
     function load(highlight) {
@@ -1358,7 +1413,11 @@
   }
 
   function startNewYear(rawCode) {
-    nyData = decodeNyCode(rawCode);
+    beginNewYear(decodeNyCode(rawCode));
+  }
+
+  function beginNewYear(dataIn) {
+    nyData = dataIn;
     $('gate').classList.add('hidden');
     $('treeView').classList.add('hidden');
     $('quizView').classList.add('hidden');
@@ -1473,6 +1532,10 @@
     html += '</div>';
     $('nyRoot').innerHTML = html;
     window.scrollTo(0, 0);
+    if (nyBlessId != null) {
+      try { rpc('open_tree_blessing', { p_id: nyBlessId }).catch(function () {}); } catch (e) {}
+      nyBlessId = null;
+    }
   }
 
   function boot() {
@@ -1481,8 +1544,12 @@
     if (nym) { startNewYear(decodeURIComponent(nym[1])); return; }
     startSceneLoop();
     setInterval(function () {
-      if (!$('treeView').classList.contains('hidden') && !document.hidden) refreshTreeRank();
+      if (!$('treeView').classList.contains('hidden') && !document.hidden) { refreshTreeRank(); refreshBlessings(); }
     }, 5000);
+    setInterval(function () {
+      var els = document.querySelectorAll('.bless-left');
+      for (var i = 0; i < els.length; i++) els[i].textContent = fmtLeft(NY_OPEN_AT - Date.now());
+    }, 1000);
     var qm = /[?&]quiz=([^&#]+)/.exec(location.search || '');
     if (qm) { startQuiz(decodeURIComponent(qm[1])); return; }
     if (/[?&]hub=1(?:&|$)/.test(location.search || '')) { showHub(); return; }
