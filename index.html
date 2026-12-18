@@ -185,6 +185,17 @@
   .owner-code { font-size: 28px; font-weight: 900; letter-spacing: 6px; color: var(--gold); margin: 4px 0 10px; font-variant-numeric: tabular-nums; }
   .quiz-link { width: 100%; font-size: 12px; text-align: left; word-break: break-all; resize: none; }
   .hub-btns { display: flex; flex-direction: column; gap: 8px; }
+  .quiz-qr { display: block; width: 220px; height: 220px; margin: 8px auto 4px; border-radius: 14px; border: 4px solid #fff; background: #fff; image-rendering: pixelated; }
+  .rank-form { display: flex; gap: 8px; margin: 4px 0 8px; }
+  .rank-form input { flex: 1; min-width: 0; }
+  .rank-form .btn { flex: none; width: auto; padding-left: 16px; padding-right: 16px; }
+  .rank-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin-top: 8px; border-radius: 12px; background: #241820; border: 1px solid var(--line); }
+  .rank-row.me { border-color: var(--gold); background: #2e2026; }
+  .rank-no { flex: none; width: 30px; text-align: center; font-weight: 900; font-size: 16px; color: var(--gold); }
+  .rank-nick { flex: 1; min-width: 0; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rank-score { flex: none; font-weight: 900; color: var(--gold); font-variant-numeric: tabular-nums; }
+  .rank-score small { font-weight: 600; color: var(--dim); font-size: 11px; }
+  .ok-msg { font-size: 12.5px; color: var(--green); margin: 0 0 6px; }
 </style>
 </head>
 <body>
@@ -253,6 +264,7 @@
   <section id="hubView" class="hidden"><div id="hubRoot"></div></section>
 </div>
 
+<script src="qr.js"></script>
 <script src="scene.js"></script>
 <script>
 (function () {
@@ -619,6 +631,8 @@
   var quizBank = {};
   var quizIdx = 0;
   var quizAnswers = [];
+  var quizRawCode = '';
+  var quizRankId = '';
 
   function b64uDecode(str) {
     var s = String(str).replace(/-/g, '+').replace(/_/g, '/');
@@ -644,6 +658,7 @@
 
   function startQuiz(rawCode) {
     var items = parseQuizCode(rawCode);
+    quizRawCode = String(rawCode || '').replace(/[ \t\r\n]+/g, '');
     $('gate').classList.add('hidden');
     $('treeView').classList.add('hidden');
     $('hubView').classList.add('hidden');
@@ -730,11 +745,112 @@
     out += '<button class="btn gold" type="button" id="quizMake">我也要出题考朋友</button>';
     out += '<button class="btn ghost" type="button" id="quizHome">回到首页</button>';
     out += '</div>';
+    out += '<div class="card" id="rankCard">' +
+      '<h2>🏆 默契排行榜</h2>' +
+      '<p class="sub">答对题数越多，排名越靠前～ 把你的成绩也挂上去吧：</p>' +
+      '<div class="rank-form">' +
+      '<input id="rankNick" maxlength="12" autocomplete="off" placeholder="你的昵称（12 字内）" />' +
+      '<button id="rankSubmit" class="btn gold" type="button">提交成绩</button>' +
+      '</div>' +
+      '<p id="rankMsg" class="sub"></p>' +
+      '<div id="rankList"><p class="sub">正在加载排行榜…</p></div>' +
+      '</div>';
     $('quizRoot').innerHTML = out;
     window.scrollTo(0, 0);
     $('quizAgain').addEventListener('click', function () { quizIdx = 0; quizAnswers = []; renderQuizQuestion(); });
     $('quizMake').addEventListener('click', leaveQuizToHub);
     $('quizHome').addEventListener('click', function () { location.href = location.pathname; });
+    setupQuizRank(score, total);
+  }
+
+  /* ---------------- 默契排行榜（Supabase quiz_scores：按答对题数排名） ---------------- */
+  function quizIdOf(rawCode) {
+    var norm = String(rawCode || '').replace(/[ \t\r\n]+/g, '');
+    if (window.crypto && crypto.subtle && window.TextEncoder) {
+      return crypto.subtle.digest('SHA-256', new TextEncoder().encode(norm)).then(function (buf) {
+        var arr = new Uint8Array(buf);
+        var hex = '';
+        for (var i = 0; i < 8; i++) hex += ('0' + arr[i].toString(16)).slice(-2);
+        return 'q_' + hex;
+      }).catch(function () { return quizIdFallback(norm); });
+    }
+    return Promise.resolve(quizIdFallback(norm));
+  }
+
+  function quizIdFallback(norm) {
+    var h1 = 2166136261, h2 = 0x9e3779b9;
+    for (var k = 0; k < norm.length; k++) {
+      h1 ^= norm.charCodeAt(k); h1 = Math.imul(h1, 16777619);
+      h2 ^= norm.charCodeAt(k); h2 = Math.imul(h2, 16777619);
+    }
+    return 'q_' + ('00000000' + (h1 >>> 0).toString(16)).slice(-8) + ('00000000' + (h2 >>> 0).toString(16)).slice(-8);
+  }
+
+  function renderRankRows(res, myNick) {
+    var listEl = $('rankList');
+    if (!listEl) return;
+    var scores = (res && res.scores) || [];
+    if (!scores.length) {
+      listEl.innerHTML = '<p class="sub">还没有人上榜，快来当第一个吧！</p>';
+      return;
+    }
+    var html = '';
+    for (var i = 0; i < scores.length; i++) {
+      var it = scores[i];
+      var medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : String(i + 1);
+      var pctTxt = it.total ? Math.round((it.score / it.total) * 100) : 0;
+      var mine = myNick && it.nickname === myNick ? ' me' : '';
+      html += '<div class="rank-row' + mine + '"><span class="rank-no">' + medal + '</span><span class="rank-nick">' + esc(it.nickname) + '</span><span class="rank-score">' + it.score + ' / ' + it.total + '<small> 答对 ' + pctTxt + '%</small></span></div>';
+    }
+    if (res.count && res.count > scores.length) html += '<p class="sub" style="text-align:center;margin:8px 0 0">共 ' + res.count + ' 人参与，这里显示前 ' + scores.length + ' 名</p>';
+    listEl.innerHTML = html;
+  }
+
+  function setupQuizRank(score, total) {
+    var qid = '';
+    var nickInput = $('rankNick');
+    var submitBtn = $('rankSubmit');
+    var listEl0 = $('rankList');
+    try { if (nickInput) nickInput.value = localStorage.getItem('lt_h5_ranknick') || localStorage.getItem(NKEY) || ''; } catch (e) {}
+
+    function load(highlight) {
+      if (!qid) return;
+      rpc('get_quiz_scores', { p_quiz: qid }).then(function (res) {
+        renderRankRows(res, highlight || '');
+      }).catch(function () {
+        var listEl = $('rankList');
+        if (listEl) listEl.innerHTML = '<p class="sub">排行榜暂时加载不了（可能网络不太好，或排行榜还没初始化）</p>';
+      });
+    }
+
+    if (submitBtn) submitBtn.addEventListener('click', function () {
+      var nick = ((nickInput && nickInput.value) || '').trim().slice(0, 12) || '神秘朋友';
+      var msg = $('rankMsg');
+      if (!qid) {
+        if (msg) { msg.className = 'err'; msg.textContent = '排行榜还没准备好，稍等一下再试试～'; }
+        return;
+      }
+      submitBtn.disabled = true;
+      if (msg) { msg.className = 'sub'; msg.textContent = '正在提交成绩…'; }
+      rpc('submit_quiz_score', { p_quiz: qid, p_nick: nick, p_score: score, p_total: total }).then(function (res) {
+        if (!res || !res.ok) throw new Error((res && res.error) || 'bad');
+        try { localStorage.setItem('lt_h5_ranknick', nick); localStorage.setItem(NKEY, nick); } catch (e) {}
+        if (msg) { msg.className = 'ok-msg'; msg.textContent = '已上榜！你的成绩：' + score + ' / ' + total + '，昵称「' + nick + '」'; }
+        load(nick);
+      }).catch(function () {
+        if (msg) { msg.className = 'err'; msg.textContent = '提交失败：排行榜还没初始化，或网络不太好，稍后再试试～'; }
+      }).then(function () {
+        submitBtn.disabled = false;
+      });
+    });
+
+    quizIdOf(quizRawCode).then(function (id) {
+      qid = id;
+      quizRankId = id;
+      load('');
+    }).catch(function () {
+      if (listEl0) listEl0.innerHTML = '<p class="sub">排行榜暂时加载不了</p>';
+    });
   }
 
   /* ---------------- 默契大考验：手机端出题（随机 10 题 → 生成考卷链接）/ 输入考卷码 ---------------- */
@@ -809,7 +925,7 @@
       '</div>' +
       '<div class="card">' +
       '<h2>✍️ 做朋友的题</h2>' +
-      '<p class="sub">把朋友发来的考卷链接或 QZ1- 考卷码粘贴到下面：</p>' +
+      '<p class="sub">朋友发来的「默契考卷二维码」用手机扫一扫就直接打开啦；也可以把考卷链接或 QZ1- 考卷码粘贴到下面：</p>' +
       '<input id="hubCode" placeholder="粘贴考卷链接 / QZ1- 考卷码" autocomplete="off" spellcheck="false" />' +
       '<p id="hubErr" class="err"></p>' +
       '<button id="hubTake" class="btn gold" type="button">开始答卷</button>' +
@@ -877,7 +993,11 @@
     var html = '<div class="card" style="text-align:center">';
     html += '<div style="font-size:40px;line-height:1">🎉</div>';
     html += '<h2 style="font-size:19px;margin:8px 0 4px">你的默契考卷做好啦！</h2>';
-    html += '<p class="sub">把下面的链接发给朋友，打开就能猜「你会选哪个」，最后会算出你们的默契度～</p>';
+    html += '<p class="sub">让朋友<b>直接用手机扫一扫下面的二维码</b>，就能打开考卷开始答题，最后会算出你们的默契度～<br/>也可以复制下面的链接发给朋友：</p>';
+    var qrImg = '';
+    try { if (window.LTQr && window.LTQr.toDataURL) qrImg = window.LTQr.toDataURL(makeLink, 320); } catch (e) { qrImg = ''; }
+    if (qrImg) html += '<img id="makeQr" class="quiz-qr" src="' + qrImg + '" alt="默契考卷二维码" width="220" height="220" />';
+    if (qrImg) html += '<p class="sub" style="font-size:12px">↑ 手机相机 / 微信「扫一扫」直接进入答题</p>';
     html += '<textarea id="makeLink" class="quiz-link" readonly rows="3">' + esc(makeLink) + '</textarea>';
     html += '<button id="makeCopy" class="btn primary" type="button">复制考卷链接</button>';
     html += '<button id="makeAgain" class="btn gold" type="button" style="margin-top:8px">🎲 换一批题目重新出</button>';
