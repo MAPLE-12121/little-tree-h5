@@ -209,6 +209,12 @@
   .bless-opened { font-size: 11px; color: var(--dim); font-weight: 600; margin-left: 6px; }
   .bless-item .ny-count { margin: 4px 0 0; }
   .bless-open { margin-top: 6px; }
+  #nyLink { text-align: center; letter-spacing: 0; }
+  #nyLink::placeholder { letter-spacing: 0; font-size: 13px; }
+  #treeWriteCard input, #treeWriteCard textarea { margin-top: 8px; }
+  #treeWriteCard .btn { margin-top: 8px; }
+  .bless-target { margin: 8px 0 2px; padding: 10px 12px; border-radius: 12px; background: #241820; border: 1px solid var(--gold); font-size: 14px; line-height: 1.6; }
+  .bless-code { display: inline-block; padding: 1px 8px; border-radius: 8px; background: #33222c; color: var(--gold); font-weight: 800; letter-spacing: 2px; }
 </style>
 </head>
 <body>
@@ -242,6 +248,15 @@
     <div class="card" id="treeBlessCard">
       <h2>💌 收到的跨年祝福</h2>
       <div id="treeBlessBody"><p class="sub">加载中…</p></div>
+    </div>
+    <div class="card" id="treeWriteCard" style="display: none">
+      <h2>💌 给 TA 写一封跨年祝福</h2>
+      <p class="sub">你打开了 TA 分享的树屋链接，可以直接写一封祝福送进 TA 的树屋；TA 打开自己的树屋就能看到，要等到 <b>2027 年 1 月 1 日 0 点</b> 跨年的时候才能拆开～</p>
+      <input id="twFrom" maxlength="10" autocomplete="off" placeholder="你的署名（比如：小朱）" />
+      <textarea id="twText" maxlength="40" placeholder="写一句跨年祝福（40 字内）"></textarea>
+      <p id="twErr" class="err"></p>
+      <button id="twMake" class="btn gold" type="button">🔒 送进 TA 的树屋</button>
+      <p id="twOut"></p>
     </div>
     <div id="ownerShare"></div>
     <div class="card" id="treeRankCard">
@@ -425,7 +440,7 @@
       nick = res.tree.tree_name || '我的小树';
       role = 'owner';
       tree = res.tree;
-      try { localStorage.setItem(CKEY, code); localStorage.setItem(NKEY, nick); } catch (e) {}
+      try { localStorage.setItem(CKEY, code); localStorage.setItem(NKEY, nick); localStorage.setItem('lt_h5_mycode', code); } catch (e) {}
       $('gate').classList.add('hidden');
       $('treeView').classList.remove('hidden');
       showMsg('你的树屋建好啦！把树屋号或邀请链接发给朋友，TA 就能来串门～', '');
@@ -514,6 +529,19 @@
         os.innerHTML = '';
       }
     }
+    var twc = $('treeWriteCard');
+    if (twc) {
+      var showTw = !!(code && role !== 'owner');
+      twc.style.display = showTw ? '' : 'none';
+      if (showTw) {
+        var twf = $('twFrom');
+        if (twf && !twf.value) { try { twf.value = localStorage.getItem(NKEY) || ''; } catch (e) {} }
+        var two = $('twOut');
+        if (two) two.innerHTML = '';
+        var twe = $('twErr');
+        if (twe) { twe.className = 'err'; twe.textContent = ''; }
+      }
+    }
     refreshTreeRank();
     refreshBlessings();
   }
@@ -574,6 +602,8 @@
       try {
         localStorage.setItem(CKEY, code);
         localStorage.setItem(NKEY, nick);
+        if (role === 'friend') localStorage.setItem('lt_h5_friend_tree', code);
+        if (role === 'owner') localStorage.setItem('lt_h5_mycode', code);
       } catch (e) {}
       $('gate').classList.add('hidden');
       $('treeView').classList.remove('hidden');
@@ -644,6 +674,7 @@
     $('createBtn').addEventListener('click', createMyTree);
     $('gateQuizBtn').addEventListener('click', showHub);
     $('treeQuizBtn').addEventListener('click', showHub);
+    $('twMake').addEventListener('click', handleTreeWriteSend);
     $('code').addEventListener('keydown', function (e) { if (e.key === 'Enter') enterTree($('code').value, $('nick').value); });
     $('actWater').addEventListener('click', function () { doContribute('water'); });
     $('actFire').addEventListener('click', function () { doContribute('fire'); });
@@ -675,6 +706,8 @@
   var quizAnswers = [];
   var quizRawCode = '';
   var quizRankId = '';
+  var quizCreatorCode = '';
+  var quizCreatorName = '';
 
   function b64uDecode(str) {
     var s = String(str).replace(/-/g, '+').replace(/_/g, '/');
@@ -684,7 +717,7 @@
     for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     return new TextDecoder('utf-8').decode(bytes);
   }
-  function parseQuizCode(raw) {
+  function parseQuizPayload(raw) {
     try {
       if (!raw || raw.indexOf('QZ1-') !== 0) return null;
       var obj = JSON.parse(b64uDecode(raw.slice(4)));
@@ -694,12 +727,23 @@
         var p = obj.i[k];
         if (Array.isArray(p) && p.length === 2 && typeof p[0] === 'string' && Number.isInteger(p[1]) && p[1] >= 0 && p[1] < 4) items.push([p[0], p[1]]);
       }
-      return items.length ? items : null;
+      if (!items.length) return null;
+      var c = (typeof obj.c === 'string' && /^[A-Za-z0-9]{6}$/.test(obj.c)) ? obj.c.toUpperCase() : '';
+      var n = (typeof obj.n === 'string') ? obj.n.trim().slice(0, 12) : '';
+      return { items: items, c: c, n: n };
     } catch (e) { return null; }
   }
 
+  function parseQuizCode(raw) {
+    var p = parseQuizPayload(raw);
+    return p ? p.items : null;
+  }
+
   function startQuiz(rawCode) {
-    var items = parseQuizCode(rawCode);
+    var payload = parseQuizPayload(rawCode);
+    var items = payload ? payload.items : null;
+    quizCreatorCode = payload ? (payload.c || '') : '';
+    quizCreatorName = payload ? (payload.n || '') : '';
     quizRawCode = String(rawCode || '').replace(/[ \t\r\n]+/g, '');
     if (items) { try { localStorage.setItem('lt_h5_lastquiz', quizRawCode); } catch (e) {} }
     $('gate').classList.add('hidden');
@@ -788,10 +832,17 @@
     out += '<button class="btn gold" type="button" id="quizMake">我也要出题考朋友</button>';
     out += '<button class="btn ghost" type="button" id="quizHome">回到首页</button>';
     out += '</div>';
+    var nyAuto = /^[A-Z0-9]{6}$/.test(quizCreatorCode);
+    var nyWho = esc(quizCreatorName || '出题的朋友');
+    var nyTargetHtml = nyAuto
+      ? '<div class="bless-target" id="nyTarget">🎯 送给：<b>' + nyWho + '</b> 的树屋 <span class="bless-code">' + esc(quizCreatorCode) + '</span><br/><span style="font-size:12px;color:var(--dim)">你刚答完 TA 出的题，祝福会直接送进 TA 的树屋～</span></div>'
+      : '<input id="nyLink" autocomplete="off" spellcheck="false" placeholder="粘贴朋友分享的链接（…?code=XXXXXX）" />';
     out += '<div class="card" id="nyWriteCard">' +
       '<h2>💌 答完题啦！给朋友写一封跨年祝福</h2>' +
-      '<p class="sub">填上朋友的<b>树屋号</b>，祝福会<b>直接送进 TA 的树屋</b>：TA 打开自己的树屋就能看到，但要等到 <b>2027 年 1 月 1 日 0 点</b> 跨年时，把刚才这 ' + quizItems.length + ' 道题再做一遍才能拆开～<br/>（朋友还没有树屋号？让 TA 在手机首页点「🏠 创建我自己的树屋」就有啦）</p>' +
-      '<input id="nyCode" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="朋友的树屋号（6 位，比如 EHXCPF）" />' +
+      '<p class="sub">' + (nyAuto
+        ? '给<b>' + nyWho + '</b>写一句祝福吧，会<b>直接送进 TA 的树屋</b>：TA 打开自己的树屋就能看到，但要等到 <b>2027 年 1 月 1 日 0 点</b> 跨年时，把刚才这 ' + quizItems.length + ' 道题再做一遍才能拆开～'
+        : '把<b>朋友分享给你的链接</b>粘贴到下面（就是 TA 树屋页的「复制我的邀请链接」），祝福会<b>直接送进 TA 的树屋</b>：TA 打开自己的树屋就能看到，但要等到 <b>2027 年 1 月 1 日 0 点</b> 跨年时，把刚才这 ' + quizItems.length + ' 道题再做一遍才能拆开～<br/>（朋友还没有树屋链接？让 TA 在手机首页点「🏠 创建我自己的树屋」，再点「复制我的邀请链接」发给你）') + '</p>' +
+      nyTargetHtml +
       '<input id="nyFrom" maxlength="10" autocomplete="off" placeholder="你的署名（比如：小朱）" />' +
       '<textarea id="nyText" maxlength="40" placeholder="写一句跨年祝福（40 字内）"></textarea>' +
       '<p id="nyErr" class="err"></p>' +
@@ -829,23 +880,50 @@
     return items;
   }
 
+  /* 从「朋友分享的链接」里认出树屋号（?code=XXXXXX）；也兼容直接填 6 位树屋号 */
+  function extractTreeCode(raw) {
+    var s = String(raw || '').trim();
+    if (!s) return '';
+    var m = /[?&]code=([A-Za-z0-9]{6})/i.exec(s);
+    if (m) return m[1].toUpperCase();
+    var t = s.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    return t.length === 6 ? t : '';
+  }
+
+  /* 最近一次做过的默契题（题号 + 选择）：从朋友树屋链接直接写祝福时，也带上这套题 */
+  function lastQuizItems() {
+    try {
+      var raw = localStorage.getItem('lt_h5_lastquiz_items');
+      var arr = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(arr) && arr.length) return arr.slice(0, 20);
+    } catch (e) {}
+    return [];
+  }
+
   function setupNyWriteCard() {
-    var codeEl = $('nyCode');
+    var linkEl = $('nyLink');
     var fromEl = $('nyFrom');
     var textEl = $('nyText');
     var btn = $('nyMake');
-    if (!codeEl || !fromEl || !textEl || !btn) return;
+    var autoTarget = /^[A-Z0-9]{6}$/.test(quizCreatorCode) ? quizCreatorCode : '';
+    if (!fromEl || !textEl || !btn) return;
+    if (!autoTarget && !linkEl) return;
     try {
       if (!fromEl.value) fromEl.value = localStorage.getItem('lt_h5_ranknick') || localStorage.getItem(NKEY) || '';
-      if (!codeEl.value) { var lastTo = localStorage.getItem('lt_h5_bless_to'); if (lastTo) codeEl.value = lastTo; }
+      if (linkEl) {
+        var lastTo = localStorage.getItem('lt_h5_friend_tree') || localStorage.getItem('lt_h5_bless_to');
+        if (!linkEl.value && lastTo) linkEl.value = lastTo;
+      }
+      var mine = nyItemsFromQuiz();
+      if (mine.length) localStorage.setItem('lt_h5_lastquiz_items', JSON.stringify(mine));
     } catch (e) {}
     btn.addEventListener('click', function () {
       var err = $('nyErr');
       var out = $('nyOut');
-      var target = (codeEl.value || '').trim().toUpperCase().replace(/\s+/g, '');
+      var target = autoTarget || (linkEl ? extractTreeCode(linkEl.value) : '');
       var text = (textEl.value || '').trim().replace(/\s+/g, ' ').slice(0, 40);
       var from = (fromEl.value || '').trim().replace(/\s+/g, ' ').slice(0, 10) || '神秘朋友';
-      if (!/^[A-Z0-9]{6}$/.test(target)) { if (err) { err.className = 'err'; err.textContent = '树屋号是 6 位字母数字（比如 EHXCPF），检查一下～'; } codeEl.focus(); return; }
+      if (!target) { if (err) { err.className = 'err'; err.textContent = '没有识别到树屋号：把朋友分享给你的链接整段粘贴进来就行（里面带着 ?code=XXXXXX）～'; } if (linkEl) linkEl.focus(); return; }
       if (!text) { if (err) { err.className = 'err'; err.textContent = '先写一句祝福语吧～'; } textEl.focus(); return; }
       var items = nyItemsFromQuiz();
       btn.disabled = true;
@@ -853,28 +931,65 @@
       rpc('send_tree_blessing', { p_code: target, p_from: from, p_text: text, p_items: items }).then(function (res) {
         if (!res || !res.ok) {
           var e2 = (res && res.error) || 'network';
-          var msg = e2 === 'no_tree' ? ('没有找到树屋号「' + target + '」：让朋友先在手机首页点「🏠 创建我自己的树屋」，把 TA 的树屋号发给你～')
-            : e2 === 'bad_code' ? '树屋号是 6 位字母数字，检查一下～'
+          var msg = e2 === 'no_tree'
+            ? (autoTarget ? ('没有找到' + (quizCreatorName || '出题的朋友') + ' 的树屋（' + target + '）：可能 TA 的树屋还没建好～') : ('没有找到树屋号「' + target + '」：可能朋友还没建树屋，让 TA 在手机首页点「🏠 创建我自己的树屋」后再把链接发你～'))
+            : e2 === 'bad_code' ? '链接里没有识别到正确的树屋号，检查一下～'
             : e2 === 'full' ? '这棵树屋的祝福信箱满啦，换一个朋友吧～'
             : e2 === 'empty_text' ? '先写一句祝福语吧～'
             : '发送失败：网络不太好，稍后再试试～';
           throw new Error(msg);
         }
-        try { localStorage.setItem('lt_h5_bless_to', target); localStorage.setItem('lt_h5_ranknick', from); } catch (e) {}
+        try {
+          localStorage.setItem('lt_h5_bless_to', target);
+          localStorage.setItem('lt_h5_ranknick', from);
+          if (!autoTarget) localStorage.setItem('lt_h5_friend_tree', target);
+        } catch (e) {}
         if (err) { err.className = 'err'; err.textContent = ''; }
         if (out) {
-          out.innerHTML = '<p class="ny-ok">🎉 祝福已经送进树屋 <b>' + esc(target) + '</b> 啦！<br/>TA 打开自己的树屋页就能看到；要等到 2027 年 1 月 1 日 0 点跨年时，做完 ' + items.length + ' 道默契题就能拆开～</p>';
+          var toTxt = autoTarget ? (esc(quizCreatorName || '出题的朋友') + ' 的树屋（' + esc(target) + '）') : ('树屋 <b>' + esc(target) + '</b>');
+          out.innerHTML = '<p class="ny-ok">🎉 祝福已经送进' + toTxt + '啦！<br/>TA 打开自己的树屋页就能看到；要等到 2027 年 1 月 1 日 0 点跨年时，做完 ' + items.length + ' 道默契题就能拆开～</p>' +
+            '<button id="nyGoMake" class="btn primary" type="button" style="margin-top:8px">🎲 完事啦！我也要出题考朋友 →</button>';
+          var gm = $('nyGoMake');
+          if (gm) gm.addEventListener('click', leaveQuizToHub);
         }
-        btn.textContent = '🔒 再送一封到 TA 的树屋';
+        btn.textContent = '🔒 再送一封';
       }).catch(function (e) {
         var em = (e && e.message) || '';
-        var heads = ['没有找到', '树屋号是', '这棵树屋', '先写一句'];
+        var heads = ['没有找到', '链接里', '这棵树屋', '先写一句'];
         var isMine = false;
         for (var i = 0; i < heads.length; i++) if (em.indexOf(heads[i]) === 0) isMine = true;
         if (err) { err.className = 'err'; err.textContent = isMine ? em : '发送失败：网络不太好，或祝福信箱还没初始化，稍后再试试～'; }
       }).then(function () {
         btn.disabled = false;
       });
+    });
+  }
+
+  /* 直接打开朋友分享的树屋链接（?code=XXXXXX）→ 在 TA 的树屋页写祝福 */
+  function handleTreeWriteSend() {
+    var err = $('twErr');
+    var out = $('twOut');
+    var fromEl = $('twFrom');
+    var textEl = $('twText');
+    var btn = $('twMake');
+    if (!code || !btn) return;
+    var text = (textEl.value || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+    var from = (fromEl.value || '').trim().replace(/\s+/g, ' ').slice(0, 10) || '神秘朋友';
+    if (!text) { if (err) { err.className = 'err'; err.textContent = '先写一句祝福语吧～'; } textEl.focus(); return; }
+    var items = lastQuizItems();
+    btn.disabled = true;
+    if (err) { err.className = 'sub'; err.textContent = '正在送进树屋…'; }
+    rpc('send_tree_blessing', { p_code: code, p_from: from, p_text: text, p_items: items }).then(function (res) {
+      if (!res || !res.ok) throw new Error('fail');
+      try { localStorage.setItem('lt_h5_ranknick', from); } catch (e) {}
+      if (err) { err.className = 'err'; err.textContent = ''; }
+      if (out) out.innerHTML = '<p class="ny-ok">🎉 祝福已经送进这棵树屋啦！TA 打开自己的树屋就能看到～</p>';
+      if (textEl) textEl.value = '';
+      refreshBlessings();
+    }).catch(function () {
+      if (err) { err.className = 'err'; err.textContent = '发送失败：网络不太好，或祝福信箱还没初始化，稍后再试试～'; }
+    }).then(function () {
+      btn.disabled = false;
     });
   }
 
@@ -1077,8 +1192,23 @@
     return out;
   }
 
+  /* 我自己的树屋号（建过树屋或进入过自己的树屋才知道；没有就返回空） */
+  function myOwnTreeCode() {
+    try { var m = localStorage.getItem('lt_h5_mycode'); if (m && /^[A-Z0-9]{6}$/.test(m)) return m; } catch (e) {}
+    if (code && role === 'owner') return code;
+    return '';
+  }
+
+  function myTreeName() {
+    var st = (tree && tree.state) || {};
+    return String(st.treeName || (tree && tree.tree_name) || '小树').slice(0, 12);
+  }
+
   function encodeMadeQuiz(items) {
-    return 'QZ1-' + b64uEncode(JSON.stringify({ v: 1, i: items }));
+    var payload = { v: 1, i: items };
+    var c = myOwnTreeCode();
+    if (c) { payload.c = c; payload.n = myTreeName(); }
+    return 'QZ1-' + b64uEncode(JSON.stringify(payload));
   }
 
   function extractQuizCode(raw) {
@@ -1124,11 +1254,16 @@
   }
 
   function renderHubHome() {
+    var myCode = myOwnTreeCode();
     $('hubRoot').innerHTML =
       '<div class="card">' +
       '<div style="font-size:40px;line-height:1;text-align:center">🎯</div>' +
       '<h2 style="text-align:center;font-size:18px;margin:6px 0 4px">默契大考验</h2>' +
-      '<p class="sub" style="text-align:center">随机抽 ' + QZ_MAKE_N + ' 道默契题：先选出你自己的答案，生成考卷链接发给朋友，让 TA 猜「你会选哪个」～</p>' +
+      '<p class="sub" style="text-align:center">随机抽 ' + QZ_MAKE_N + ' 道默契题：先选出你自己的答案，生成考卷二维码发给朋友，让 TA 猜「你会选哪个」；答完题 TA 还能<b>直接给你送跨年祝福</b>～</p>' +
+      (myCode
+        ? '<p class="sub" style="text-align:center">你的树屋号：<b>' + esc(myCode) + '</b> · 朋友答完题后，祝福会直接送进你的树屋～</p>'
+        : '<p class="sub" style="text-align:center">还没有自己的树屋？先建一个（10 秒），朋友答完题就能把<b>跨年祝福送进你的树屋</b>～</p>' +
+          '<button id="hubCreateTree" class="btn gold" type="button" style="margin-bottom:8px">🏠 创建我的树屋</button>') +
       '<button id="hubMake" class="btn primary" type="button">🎲 出题考朋友（随机 ' + QZ_MAKE_N + ' 题）</button>' +
       '</div>' +
       '<div class="card">' +
@@ -1142,8 +1277,31 @@
     $('hubMake').addEventListener('click', startMakeQuiz);
     $('hubTake').addEventListener('click', takeFromInput);
     $('hubBack').addEventListener('click', leaveHub);
+    var hct = $('hubCreateTree');
+    if (hct) hct.addEventListener('click', createTreeInHub);
     var inp = $('hubCode');
     inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') takeFromInput(); });
+  }
+
+  /* 在「默契大考验」里一键创建自己的树屋（建好后出题就能带上树屋号，朋友答完可直接送祝福） */
+  function createTreeInHub() {
+    var btn = $('hubCreateTree');
+    if (btn) { btn.disabled = true; btn.textContent = '正在创建…'; }
+    var initState = { version: 1, treeName: '我的小树', personality: 'gentle', scene: 'cabin', buddy: 'cat', wishCard: '', growth: 0, water: 60, warmth: 50, snowflakes: 20, lightsOn: false, candlesOn: true, owned: [], placed: [], wallNotes: [] };
+    rpc('create_tree', { p_state: initState, p_name: '我的小树' }).then(function (res) {
+      if (!res || !res.ok || !res.tree) throw new Error('create_failed');
+      try {
+        localStorage.setItem('lt_h5_mycode', res.tree.share_code);
+        localStorage.setItem(CKEY, res.tree.share_code);
+        localStorage.setItem(NKEY, res.tree.tree_name || '我的小树');
+      } catch (e) {}
+      renderHubHome();
+      var e2 = $('hubErr');
+      if (e2) { e2.className = 'ok-msg'; e2.textContent = '你的树屋建好啦：' + res.tree.share_code + '（朋友答完题就能把祝福送进来啦）'; }
+    }).catch(function () {
+      var b2 = $('hubCreateTree');
+      if (b2) { b2.disabled = false; b2.textContent = '🏠 创建我的树屋'; }
+    });
   }
 
   function takeFromInput() {
