@@ -199,6 +199,10 @@
   .rank-live { font-size: 11px; color: var(--green); font-weight: 700; margin-left: 6px; }
   .rank-refresh { text-align: center; margin: 10px 0 0; font-size: 12px; color: var(--dim); }
   .quiz-card-img { display: block; width: 100%; max-width: 320px; height: auto; margin: 10px auto 0; border-radius: 14px; }
+  #nyWriteCard input, #nyWriteCard textarea { margin-top: 8px; }
+  #nyWriteCard .btn { margin-top: 8px; }
+  #nyOut .btn { margin-top: 8px; }
+  .ny-ok { font-size: 12.5px; color: var(--green); margin: 8px 0 0; font-weight: 700; }
 </style>
 </head>
 <body>
@@ -717,7 +721,7 @@
       '<div class="card" style="text-align:center">' +
       '<div style="font-size:44px;line-height:1">📝</div>' +
       '<h2 style="font-size:20px;margin:8px 0 4px">默契大考验：你有多懂 TA？</h2>' +
-      '<p class="sub">共 <b style="color:var(--gold)">' + quizItems.length + '</b> 题 · 每题猜一猜：<b>TA 会选哪个？</b><br/>没有标准答案，只有你们的默契度～</p>' +
+      '<p class="sub">共 <b style="color:var(--gold)">' + quizItems.length + '</b> 题 · 每题猜一猜：<b>TA 会选哪个？</b><br/>没有标准答案，只有你们的默契度～<br/>答完还能<b>给朋友写一封「跨年祝福」</b>，朋友跨年才能拆开～</p>' +
       '<button class="btn primary" type="button" id="quizStart">开始答题</button>' +
       '</div>';
     $('quizStart').addEventListener('click', function () { quizIdx = 0; quizAnswers = []; renderQuizQuestion(); });
@@ -773,6 +777,15 @@
     out += '<button class="btn gold" type="button" id="quizMake">我也要出题考朋友</button>';
     out += '<button class="btn ghost" type="button" id="quizHome">回到首页</button>';
     out += '</div>';
+    out += '<div class="card" id="nyWriteCard">' +
+      '<h2>💌 答完题啦！给朋友写一封跨年祝福</h2>' +
+      '<p class="sub">这封祝福会<b>锁起来</b>：朋友要到 <b>2027 年 1 月 1 日 0 点</b> 跨年的时候，把刚才这 ' + quizItems.length + ' 道题再做一遍（猜猜你当时选了哪个），答完才能拆开～</p>' +
+      '<input id="nyFrom" maxlength="10" autocomplete="off" placeholder="署名（比如：小朱）" />' +
+      '<textarea id="nyText" maxlength="40" placeholder="写一句跨年祝福（40 字内）"></textarea>' +
+      '<p id="nyErr" class="err"></p>' +
+      '<button id="nyMake" class="btn gold" type="button">🔒 生成跨年祝福</button>' +
+      '<div id="nyOut"></div>' +
+      '</div>';
     out += '<div class="card" id="rankCard">' +
       '<h2>🏆 默契排行榜</h2>' +
       '<p class="sub">答对题数越多，排名越靠前～ 把你的成绩也挂上去吧：</p>' +
@@ -789,6 +802,84 @@
     $('quizMake').addEventListener('click', leaveQuizToHub);
     $('quizHome').addEventListener('click', function () { location.href = location.pathname; });
     setupQuizRank(score, total);
+    setupNyWriteCard();
+  }
+
+  /* ---------------- 答完题 → 给朋友写跨年祝福（带刚才这 10 道题 + 你的选择；朋友跨年做完题才能拆） ---------------- */
+  function nyItemsFromQuiz() {
+    var items = [];
+    for (var k = 0; k < quizItems.length; k++) {
+      var qid = quizItems[k][0];
+      var ans = quizAnswers[k];
+      if (typeof qid === 'string' && qid && typeof ans === 'number' && ans >= 0 && ans < 4) items.push([qid, ans]);
+      if (items.length >= 20) break;
+    }
+    return items;
+  }
+
+  function setupNyWriteCard() {
+    var fromEl = $('nyFrom');
+    var textEl = $('nyText');
+    var btn = $('nyMake');
+    if (!fromEl || !textEl || !btn) return;
+    try { if (!fromEl.value) fromEl.value = localStorage.getItem('lt_h5_ranknick') || localStorage.getItem(NKEY) || ''; } catch (e) {}
+    btn.addEventListener('click', function () {
+      var err = $('nyErr');
+      var text = (textEl.value || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+      if (!text) { if (err) err.textContent = '先写一句祝福语吧～'; textEl.focus(); return; }
+      var from = (fromEl.value || '').trim().replace(/\s+/g, ' ').slice(0, 10) || '神秘朋友';
+      var items = nyItemsFromQuiz();
+      var codeNy = 'NY1-' + b64uEncode(JSON.stringify({ v: 1, f: from, t: text, i: items }));
+      var link = location.origin + location.pathname + '?ny=' + encodeURIComponent(codeNy);
+      if (err) err.textContent = '';
+      var card = makeCardWithQr(link, {
+        title: '跨年祝福',
+        subtitle: '写给朋友的一封跨年祝福 · 跨年零点拆开',
+        line1: '这封信要等到跨年零点才能拆开',
+        line2: '先扫码收藏 · 跨年做完 10 道题就能看',
+        qrCaption: '手机扫一扫 · 收藏这封跨年信',
+        footer1: '《小树的冬日世界》 · 跨年祝福',
+        footer2: '—— ' + from + ' 送你的跨年祝福'
+      }, 'nyCard');
+      var out = $('nyOut');
+      if (!out) return;
+      var html = '<p class="sub" style="margin-top:10px"><b>你的跨年祝福做好啦！</b>把这张卡片或链接发给朋友（朋友跨年才能拆开）：</p>';
+      if (card) {
+        html += '<img id="nyCard" class="quiz-card-img" src="' + card + '" alt="跨年祝福卡片" />';
+        html += '<p class="sub" style="font-size:12px">↑ 长按图片也能保存</p>';
+        html += '<button id="nySave" class="btn primary" type="button">💾 保存图片</button>';
+      }
+      html += '<textarea id="nyLink" class="quiz-link" readonly rows="3" style="margin-top:10px">' + esc(link) + '</textarea>';
+      html += '<button id="nyCopy" class="btn gold" type="button">复制跨年祝福链接</button>';
+      out.innerHTML = html;
+      var saveB = $('nySave');
+      if (saveB) saveB.addEventListener('click', function () {
+        try {
+          var imgEl = $('nyCard');
+          if (!imgEl) return;
+          var d = new Date();
+          var aEl = document.createElement('a');
+          aEl.href = imgEl.src;
+          aEl.download = '跨年祝福-' + d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate() + '.png';
+          document.body.appendChild(aEl);
+          aEl.click();
+          aEl.remove();
+          saveB.textContent = '已保存～（没看到？长按图片保存）';
+          setTimeout(function () { var bb = $('nySave'); if (bb) bb.textContent = '💾 保存图片'; }, 2400);
+        } catch (e) {}
+      });
+      var copyB = $('nyCopy');
+      if (copyB) copyB.addEventListener('click', function () {
+        copyPlain(link, function (ok) {
+          var bb = $('nyCopy');
+          if (!bb) return;
+          bb.textContent = ok ? '已复制！发给朋友吧～' : '复制失败，请长按上面的链接手动复制';
+          setTimeout(function () { var b2 = $('nyCopy'); if (b2) b2.textContent = '复制跨年祝福链接'; }, 2200);
+        });
+      });
+      var ta = $('nyLink');
+      if (ta) ta.addEventListener('focus', function () { ta.select(); });
+    });
   }
 
   /* ---------------- 默契排行榜（Supabase quiz_scores：按答对题数排名） ---------------- */
@@ -987,7 +1078,7 @@
       '</div>' +
       '<div class="card">' +
       '<h2>✍️ 做朋友的题</h2>' +
-      '<p class="sub">朋友发来的「默契考卷二维码」用手机扫一扫就直接打开啦；也可以把考卷链接或 QZ1- 考卷码粘贴到下面：</p>' +
+      '<p class="sub">朋友发来的「默契考卷二维码」用手机扫一扫就直接打开啦；也可以把考卷链接或 QZ1- 考卷码粘贴到下面：<br/>答完题还能<b>给朋友写一封跨年祝福</b>（朋友跨年才能拆开）～</p>' +
       '<input id="hubCode" placeholder="粘贴考卷链接 / QZ1- 考卷码" autocomplete="off" spellcheck="false" />' +
       '<p id="hubErr" class="err"></p>' +
       '<button id="hubTake" class="btn gold" type="button">开始答卷</button>' +
@@ -1126,7 +1217,8 @@
   /* 把「树屋场景 + 标题 + 二维码」画成一张卡片 PNG（和分享卡片一个风格） */
   var lastCardCanvas = null;
   var lastCardNeedsQrImg = false;
-  function makeQuizCardDataUrl(linkText) {
+  function makeQuizCardDataUrl(linkText, cfg) {
+    cfg = cfg || {};
     try {
       lastCardCanvas = null;
       lastCardNeedsQrImg = false;
@@ -1146,14 +1238,14 @@
       ctx.fillStyle = '#0d070a'; ctx.fillRect(0, 0, W, 6); ctx.fillRect(0, H - 6, W, 6); ctx.fillRect(0, 0, 6, H); ctx.fillRect(W - 6, 0, 6, H);
       ctx.fillStyle = '#f0b23e'; ctx.fillRect(6, 6, W - 12, 2); ctx.fillRect(6, H - 8, W - 12, 2); ctx.fillRect(6, 6, 2, H - 12); ctx.fillRect(W - 8, 6, 2, H - 12);
       ctx.textBaseline = 'top'; ctx.textAlign = 'left';
-      ctx.fillStyle = '#ffe3a1'; ctx.font = '800 22px ' + FONT; ctx.fillText('默契大考验', 22, 20);
+      ctx.fillStyle = '#ffe3a1'; ctx.font = '800 22px ' + FONT; ctx.fillText(cfg.title || '默契大考验', 22, 20);
       var d = new Date();
       ctx.textAlign = 'right'; ctx.fillStyle = '#c2ab98'; ctx.font = '600 12px ' + FONT;
       ctx.fillText(d.getFullYear() + ' 年 ' + (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日', W - 22, 28);
       var st = (tree && tree.state) || {};
       var tname = String(st.treeName || (tree && tree.tree_name) || '小树').slice(0, 12);
       ctx.textAlign = 'left'; ctx.fillStyle = '#f6e8d2'; ctx.font = '700 15px ' + FONT;
-      ctx.fillText('「' + tname + '」的默契考卷 · 你有多懂我？', 22, 52, W - 44);
+      ctx.fillText(cfg.subtitle || ('「' + tname + '」的默契考卷 · 你有多懂我？'), 22, 52, W - 44);
       // 场景截图
       var SX = 20, SY = 82, SW = 320, SH = 180;
       if (window.TreeScene) {
@@ -1177,9 +1269,9 @@
       var TY = SY + SH + 14;
       ctx.textAlign = 'center';
       ctx.fillStyle = '#f6e8d2'; ctx.font = '800 18px ' + FONT;
-      ctx.fillText('随机 10 道关于我的默契题', W / 2, TY);
+      ctx.fillText(cfg.line1 || '随机 10 道关于我的默契题', W / 2, TY, W - 28);
       ctx.fillStyle = '#d8c3ae'; ctx.font = '600 13px ' + FONT;
-      ctx.fillText('猜猜我会选哪个？答完看默契度和排行榜', W / 2, TY + 26);
+      ctx.fillText(cfg.line2 || '猜猜我会选哪个？答完看默契度和排行榜', W / 2, TY + 26, W - 28);
       // 二维码
       var qsize = 168; var qx = Math.round((W - qsize) / 2); var qy = TY + 48;
       ctx.fillStyle = '#ffffff'; ctx.fillRect(qx - 8, qy - 8, qsize + 16, qsize + 16);
@@ -1191,17 +1283,45 @@
       }
       lastCardCanvas = cv;
       ctx.fillStyle = '#ffe3a1'; ctx.font = '700 14px ' + FONT;
-      ctx.fillText('手机扫一扫 · 直接开始答题', W / 2, qy + qsize + 14);
+      ctx.fillText(cfg.qrCaption || '手机扫一扫 · 直接开始答题', W / 2, qy + qsize + 14);
       // 页脚
       var FY = qy + qsize + 38;
       ctx.fillStyle = 'rgba(240,178,62,0.35)'; ctx.fillRect(24, FY, W - 48, 1);
       ctx.fillStyle = '#ffe3a1'; ctx.font = '700 13px ' + FONT;
-      ctx.fillText('《小树的冬日世界》 · 默契大考验', W / 2, FY + 12);
+      ctx.fillText(cfg.footer1 || '《小树的冬日世界》 · 默契大考验', W / 2, FY + 12);
       ctx.fillStyle = '#9c8677'; ctx.font = '600 10px ' + FONT;
-      ctx.fillText(code ? ('树屋号 ' + code + ' · 来我的树屋一起养小树') : '来我的树屋一起养小树', W / 2, FY + 32);
+      ctx.fillText(cfg.footer2 || (code ? ('树屋号 ' + code + ' · 来我的树屋一起养小树') : '来我的树屋一起养小树'), W / 2, FY + 32);
       lastCardCanvas = cv;
       return cv.toDataURL('image/png');
     } catch (e) { return ''; }
+  }
+
+  /* 画卡片 + 兜底：若 qr.js 是旧缓存（没有 draw），用 toDataURL 生成二维码图片再贴到卡片上（imgId 指向卡片 <img>） */
+  function makeCardWithQr(linkText, cfg, imgId) {
+    var dataUrl = makeQuizCardDataUrl(linkText, cfg);
+    if (dataUrl && lastCardNeedsQrImg && window.LTQr && typeof window.LTQr.toDataURL === 'function') {
+      try {
+        var qrUrl = window.LTQr.toDataURL(linkText, 360);
+        if (qrUrl) {
+          var qim = new Image();
+          qim.onload = function () {
+            try {
+              var cv2 = lastCardCanvas;
+              var c2 = cv2 && cv2.getContext('2d');
+              if (!c2) return;
+              var qs = 168, qxx = 96, qyy = 324;
+              c2.fillStyle = '#ffffff';
+              c2.fillRect(qxx - 8, qyy - 8, qs + 16, qs + 16);
+              c2.drawImage(qim, qxx, qyy, qs, qs);
+              var data2 = cv2.toDataURL('image/png');
+              if (imgId) { var cur = document.getElementById(imgId); if (cur) cur.src = data2; }
+            } catch (e) {}
+          };
+          qim.src = qrUrl;
+        }
+      } catch (e) {}
+    }
+    return dataUrl;
   }
 
   /* ---------------- 跨年祝福（?ny=NY1-...）：跨年零点后、做完 10 道默契题才能拆 ---------------- */
