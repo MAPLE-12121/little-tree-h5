@@ -1,0 +1,514 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#150d12" />
+<title>小树的冬日世界 · 串门</title>
+<style>
+  :root {
+    --bg: #150d12;
+    --card: #241820;
+    --card2: #2c1c24;
+    --line: #3c2a32;
+    --ink: #f6e8d2;
+    --muted: #cbb8a8;
+    --dim: #a8917f;
+    --gold: #ffd45c;
+    --green: #6fe0a0;
+    --blue: #8fd0ff;
+    --red: #ef7b7b;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    background:
+      radial-gradient(1200px 500px at 50% -120px, #2a1830 0%, transparent 60%),
+      var(--bg);
+    color: var(--ink);
+    font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+    line-height: 1.55;
+    padding: 14px 14px calc(28px + env(safe-area-inset-bottom));
+  }
+  .wrap { max-width: 440px; margin: 0 auto; }
+  .brand { text-align: center; margin: 6px 0 14px; }
+  .brand h1 { margin: 0; font-size: 20px; letter-spacing: 1px; }
+  .brand p { margin: 4px 0 0; font-size: 12px; color: var(--dim); }
+  .card {
+    background: var(--card);
+    border: 2px solid var(--line);
+    border-radius: 16px;
+    padding: 14px;
+    margin-bottom: 12px;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
+  }
+  .card h2 { margin: 0 0 6px; font-size: 15px; }
+  .sub { font-size: 12.5px; color: var(--dim); margin: 0 0 10px; line-height: 1.65; }
+  label { display: block; font-size: 12.5px; color: var(--muted); margin: 10px 0 4px; }
+  input, textarea {
+    width: 100%;
+    font: inherit;
+    font-size: 16px;
+    color: var(--ink);
+    background: #1b1117;
+    border: 2px solid var(--line);
+    border-radius: 10px;
+    padding: 10px 12px;
+    outline: none;
+  }
+  input:focus, textarea:focus { border-color: var(--gold); }
+  textarea { resize: vertical; min-height: 70px; }
+  .code-input { text-align: center; letter-spacing: 6px; font-weight: 800; text-transform: uppercase; font-size: 22px; }
+  .btn {
+    display: block;
+    width: 100%;
+    font: inherit;
+    font-size: 16px;
+    font-weight: 800;
+    padding: 12px 14px;
+    margin-top: 12px;
+    border-radius: 12px;
+    border: 2px solid #1b1116;
+    background: #3a2630;
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .btn:active { transform: translateY(1px); }
+  .btn:disabled { opacity: 0.5; }
+  .btn.primary { background: linear-gradient(180deg, #4a8f5f, #357a4c); color: #fff; }
+  .btn.gold { background: linear-gradient(180deg, #f0b84c, #cf8f2c); color: #2a1a12; }
+  .btn.ghost { background: transparent; color: var(--dim); font-weight: 600; font-size: 13px; padding: 8px; }
+  .err { color: var(--red); font-size: 13px; margin-top: 10px; min-height: 1em; }
+  .hidden { display: none !important; }
+
+  /* 树卡片 */
+  .tree-head { display: flex; align-items: center; gap: 12px; }
+  .tree-art { position: relative; width: 84px; height: 92px; flex: none; }
+  .tree-art .trunk { position: absolute; left: 50%; bottom: 0; width: 12px; height: 16px; margin-left: -6px; background: #8a5a3a; border-radius: 2px; }
+  .tree-art .tier { position: absolute; left: 50%; transform: translateX(-50%); width: 0; height: 0; border-left: 26px solid transparent; border-right: 26px solid transparent; }
+  .tree-art .t1 { bottom: 14px; border-bottom: 30px solid #2f7a58; }
+  .tree-art .t2 { bottom: 32px; border-left-width: 21px; border-right-width: 21px; border-bottom: 26px solid #36906a; }
+  .tree-art .t3 { bottom: 48px; border-left-width: 16px; border-right-width: 16px; border-bottom: 22px solid #45a67c; }
+  .tree-art .star { position: absolute; top: 0; left: 50%; transform: translateX(-50%); color: var(--gold); font-size: 18px; line-height: 1; text-shadow: 0 0 10px rgba(255, 212, 92, 0.8); }
+  .tree-art .orn { position: absolute; width: 6px; height: 6px; border-radius: 50%; }
+  .tree-title { font-size: 19px; font-weight: 800; margin: 0; }
+  .tag { display: inline-block; font-size: 11.5px; padding: 2px 8px; border-radius: 999px; margin-top: 4px; }
+  .tag.stage { background: #3a2a1c; color: var(--gold); border: 1px solid #6a4a20; }
+  .tag.role { background: #1f3330; color: var(--green); border: 1px solid #2e5a4a; margin-left: 6px; }
+  .tag.scene { background: #22304a; color: var(--blue); border: 1px solid #33507a; }
+  .bars { margin-top: 12px; display: grid; gap: 8px; }
+  .bar-row { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
+  .bar-row .name { width: 52px; flex: none; }
+  .bar { flex: 1; height: 12px; background: #1b1117; border: 2px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; border-radius: 6px; }
+  .bar.water > i { background: linear-gradient(90deg, #5fb0e8, #8fd0ff); }
+  .bar.warm > i { background: linear-gradient(90deg, #e88a4a, #ffc46a); }
+  .bar.grow > i { background: linear-gradient(90deg, #4a8f5f, #6fe0a0); }
+  .bar-row .val { width: 64px; text-align: right; flex: none; font-variant-numeric: tabular-nums; }
+  .wish {
+    margin-top: 12px; padding: 10px 12px; border-radius: 12px;
+    background: #fbf1dc; color: #4a362c; font-weight: 700; font-size: 14px;
+    transform: rotate(-1deg);
+    box-shadow: 0 3px 0 rgba(0,0,0,0.25);
+  }
+  .wish small { display: block; font-weight: 600; opacity: 0.65; font-size: 11px; margin-bottom: 2px; }
+  .meta-line { margin-top: 10px; font-size: 12.5px; color: var(--dim); display: flex; flex-wrap: wrap; gap: 6px 14px; }
+
+  /* 照片墙 */
+  .wall-mini { position: relative; padding: 20px 6px 8px; }
+  .wall-mini::before {
+    content: ""; position: absolute; left: 0; right: 0; top: 12px; height: 3px; border-radius: 2px;
+    background: repeating-linear-gradient(90deg, #d8b07a 0 6px, #b98d5f 6px 10px);
+  }
+  .mini-notes { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+  .mini-note {
+    position: relative; max-width: 46%; min-width: 118px; flex: 1 1 40%;
+    background: #fbf1dc; color: #4a362c; border-radius: 4px; padding: 12px 10px 8px;
+    font-size: 13px; font-weight: 700; line-height: 1.55; word-break: break-word;
+    box-shadow: 0 3px 0 rgba(0,0,0,0.25), 0 8px 14px rgba(0,0,0,0.35);
+  }
+  .mini-note.friend { background: #d9ecfb; color: #25384c; }
+  .mini-note:nth-child(odd) { transform: rotate(-2.2deg); }
+  .mini-note:nth-child(even) { transform: rotate(1.8deg); margin-top: 8px; }
+  .mini-note::before {
+    content: ""; position: absolute; top: -6px; left: 50%; width: 8px; height: 13px; margin-left: -4px;
+    background: linear-gradient(180deg, #d8b07a, #a87c4e); border: 1.5px solid #2a1a12; border-radius: 2px;
+  }
+  .mini-note .from { display: block; text-align: right; font-size: 11px; font-weight: 600; opacity: 0.7; margin-top: 3px; }
+  .wall-empty { text-align: center; color: var(--dim); font-size: 13px; padding: 14px 0 6px; }
+
+  /* 动作 */
+  .actions-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .act {
+    font: inherit; font-size: 14px; font-weight: 800; padding: 12px 4px; border-radius: 12px;
+    border: 2px solid #1b1116; cursor: pointer; color: var(--ink); background: #33222c;
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+  }
+  .act:active { transform: translateY(1px); }
+  .act:disabled { opacity: 0.5; }
+  .act .ico { font-size: 20px; line-height: 1; }
+  .act.water { background: linear-gradient(180deg, #2f5c80, #234763); }
+  .act.fire { background: linear-gradient(180deg, #8a4a2a, #6b341c); }
+  .act.note { background: linear-gradient(180deg, #5a4470, #443258); }
+  .note-box { margin-top: 10px; }
+  .note-box textarea { min-height: 64px; }
+  .toast-msg {
+    margin-top: 10px; padding: 10px 12px; border-radius: 12px; font-size: 13.5px; font-weight: 700;
+    background: #1f3330; color: var(--green); border: 2px solid #2e5a4a;
+  }
+  .toast-msg.warn { background: #33271c; color: var(--gold); border-color: #6a4a20; }
+  .toast-msg.err { background: #3a2024; color: var(--red); border-color: #6a2f38; }
+  .foot { text-align: center; color: #7d6a5e; font-size: 11.5px; margin-top: 10px; line-height: 1.7; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand">
+    <h1>🎄 小树的冬日世界 · 串门</h1>
+    <p>输入朋友的树屋号，来给 TA 的小树浇水、添柴、留一句言</p>
+  </div>
+
+  <!-- 输入树屋号 -->
+  <section id="gate" class="card">
+    <h2>进入树屋</h2>
+    <p class="sub">树屋号是 6 位字母数字（在主程序的「树屋」面板里能看到）。</p>
+    <label for="code">树屋号</label>
+    <input id="code" class="code-input" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC234" />
+    <label for="nick">你的名字（朋友会在贡献榜和留言上看到你，12 字内）</label>
+    <input id="nick" maxlength="12" autocomplete="off" placeholder="比如：阿雪" />
+    <button id="enterBtn" class="btn primary" type="button">进树屋看看</button>
+    <p id="gateErr" class="err"></p>
+  </section>
+
+  <!-- 树卡片 -->
+  <section id="treeView" class="hidden">
+    <div class="card" id="treeCard"></div>
+    <div class="card">
+      <h2>留言墙</h2>
+      <div id="wallMini"></div>
+    </div>
+    <div class="card">
+      <h2>我能做点什么</h2>
+      <p class="sub">每位好友每天可以：浇水 1 次（水分 +12 · 成长 +2）、添柴 1 次（温暖 +3 · 成长 +2）、留言 3 条。<br/>你的贡献会在主人打开游戏时自动到账。</p>
+      <div class="actions-row">
+        <button id="actWater" class="act water" type="button"><span class="ico">💧</span>浇水</button>
+        <button id="actFire" class="act fire" type="button"><span class="ico">🔥</span>添柴</button>
+        <button id="actNote" class="act note" type="button"><span class="ico">✉️</span>留言</button>
+      </div>
+      <div id="noteBox" class="note-box hidden">
+        <textarea id="noteText" maxlength="40" placeholder="写一句给这棵树/主人的话（40 字内）…"></textarea>
+        <button id="noteSend" class="btn gold" type="button">挂到留言墙上</button>
+      </div>
+      <div id="msg" class="toast-msg hidden"></div>
+    </div>
+    <button id="switchBtn" class="btn ghost" type="button">换个树屋号 / 改名字</button>
+    <p class="foot">小树的冬日世界 · 手机串门页</p>
+  </section>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var SUPA = 'https://xgemvmksdterflqrbulw.supabase.co';
+  var KEY = 'sb_publishable_9MO_BG06bfPphll3sX_qRQ_sOrPBc0-';
+  var SKEY = 'lt_h5_session';
+  var CKEY = 'lt_h5_code';
+  var NKEY = 'lt_h5_nick';
+
+  var session = null;
+  var code = '';
+  var nick = '';
+  var tree = null;
+  var role = 'friend';
+  var busy = false;
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function loadSession() {
+    try { session = JSON.parse(localStorage.getItem(SKEY) || 'null'); } catch (e) { session = null; }
+  }
+  function saveSession(d) {
+    session = { access_token: d.access_token, refresh_token: d.refresh_token, expires_at: d.expires_at, user_id: d.user && d.user.id };
+    try { localStorage.setItem(SKEY, JSON.stringify(session)); } catch (e) {}
+  }
+
+  function api(path, opts) {
+    opts = opts || {};
+    var headers = { apikey: KEY };
+    if (opts.token) headers.Authorization = 'Bearer ' + opts.token;
+    if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+    return fetch(SUPA + path, {
+      method: opts.method || 'GET',
+      headers: headers,
+      body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+    }).then(function (r) {
+      return r.text().then(function (t) {
+        var d = null;
+        try { d = JSON.parse(t); } catch (e) { d = t; }
+        return { status: r.status, data: d };
+      });
+    });
+  }
+
+  function ensureSession() {
+    loadSession();
+    var now = Math.floor(Date.now() / 1000);
+    if (session && session.access_token && session.expires_at && session.expires_at - 30 > now) {
+      return Promise.resolve(session);
+    }
+    // 先试刷新
+    var p = Promise.resolve(null);
+    if (session && session.refresh_token) {
+      p = api('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: { refresh_token: session.refresh_token } })
+        .then(function (r) { return r.status === 200 && r.data && r.data.access_token ? r.data : null; });
+    }
+    return p.then(function (d) {
+      if (d) { saveSession(d); return session; }
+      return api('/auth/v1/signup', { method: 'POST', body: {} }).then(function (r) {
+        if (r.status === 200 && r.data && r.data.access_token) { saveSession(r.data); return session; }
+        throw new Error('云端登录失败：' + (r.data && (r.data.msg || r.data.error_description || r.data.message) || r.status));
+      });
+    });
+  }
+
+  function rpc(fn, args) {
+    return ensureSession().then(function (s) {
+      return api('/rest/v1/rpc/' + fn, { method: 'POST', body: args || {}, token: s.access_token });
+    }).then(function (r) {
+      if (r.status !== 200) {
+        throw new Error('云端请求失败（' + r.status + '）：' + (r.data && (r.data.message || r.data.msg || r.data.hint) || ''));
+      }
+      return r.data;
+    });
+  }
+
+  function stageOf(g) {
+    g = Number(g) || 0;
+    if (g >= 130) return { name: '冬日守护树', next: null };
+    if (g >= 70) return { name: '闪亮圣诞树', next: 130 };
+    if (g >= 30) return { name: '蓬松小树', next: 70 };
+    return { name: '小树苗', next: 30 };
+  }
+  var SCENES = { cabin: '温暖木屋', yard: '雪地小院', island: '魔法漂浮岛' };
+  var BUDDIES = { cat: '团子', dog: '豆豆', bunny: '雪团', snowman: '雪宝', fairy: '雪灵', bird: '啾啾' };
+  var ERR_TEXT = {
+    not_found: '没有找到这个树屋号，检查一下是不是抄错啦？',
+    empty_code: '先输入 6 位树屋号～',
+    limit_reached: '今天的次数用完啦，明天再来～',
+    empty_note: '先写一句留言再发送吧～',
+    not_member: '你还没有加入这个树屋，请重新输入树屋号进入。',
+    not_authenticated: '云端登录失败，请刷新页面重试。',
+    network: '网络不太好，稍后再试试～',
+  };
+
+  function pct(v) { return Math.max(0, Math.min(100, Number(v) || 0)); }
+
+  function renderTree() {
+    if (!tree) return;
+    var st = tree.state || {};
+    var g = Number(st.growth) || 0;
+    var stage = stageOf(g);
+    var nextTxt = stage.next ? (g.toFixed(0) + ' / ' + stage.next) : (g.toFixed(0) + '（已满级）');
+    var growPct = stage.next ? Math.min(100, ((g % 30) / 30) * 100) : 100;
+    if (stage.next === 70) growPct = Math.min(100, (g / 70) * 100);
+    if (stage.next === 130) growPct = Math.min(100, ((g - 70) / 60) * 100);
+    if (stage.next === 30) growPct = Math.min(100, (g / 30) * 100);
+    var html = '';
+    html += '<div class="tree-head">';
+    html += '<div class="tree-art" aria-hidden="true">';
+    html += '<span class="star">★</span>';
+    html += '<span class="tier t3"></span><span class="tier t2"></span><span class="tier t1"></span>';
+    if (st.lightsOn) {
+      html += '<span class="orn" style="left:28px;top:46px;background:#ffd45c;box-shadow:0 0 6px #ffd45c"></span>';
+      html += '<span class="orn" style="left:50px;top:54px;background:#ff8a8a;box-shadow:0 0 6px #ff8a8a"></span>';
+      html += '<span class="orn" style="left:36px;top:66px;background:#8fd0ff;box-shadow:0 0 6px #8fd0ff"></span>';
+      html += '<span class="orn" style="left:48px;top:76px;background:#6fe0a0;box-shadow:0 0 6px #6fe0a0"></span>';
+    }
+    html += '<span class="trunk"></span>';
+    html += '</div>';
+    html += '<div>';
+    html += '<p class="tree-title">' + esc(tree.tree_name || st.treeName || '小树') + '</p>';
+    html += '<div><span class="tag stage">' + esc(stage.name) + '</span>';
+    html += '<span class="tag role">' + (role === 'owner' ? '这是你的树' : '你是共养好友') + '</span></div>';
+    html += '<div><span class="tag scene">' + esc(SCENES[st.scene] || '温暖木屋') + '</span></div>';
+    html += '</div></div>';
+    html += '<div class="bars">';
+    html += '<div class="bar-row"><span class="name">💧 水分</span><span class="bar water"><i style="width:' + pct(st.water) + '%"></i></span><span class="val">' + Math.round(Number(st.water) || 0) + ' / 100</span></div>';
+    html += '<div class="bar-row"><span class="name">🔥 温暖</span><span class="bar warm"><i style="width:' + pct(st.warmth) + '%"></i></span><span class="val">' + Math.round(Number(st.warmth) || 0) + ' / 100</span></div>';
+    html += '<div class="bar-row"><span class="name">🌱 成长</span><span class="bar grow"><i style="width:' + growPct + '%"></i></span><span class="val">' + esc(nextTxt) + '</span></div>';
+    html += '</div>';
+    if (st.wishCard) {
+      html += '<div class="wish"><small>祝福卡</small>' + esc(st.wishCard) + '</div>';
+    }
+    var meta = [];
+    var buddy = BUDDIES[st.buddy];
+    if (buddy) meta.push('跟班伙伴：' + buddy);
+    if (Array.isArray(st.placed)) meta.push('已挂装饰 ' + st.placed.length + ' 件');
+    meta.push('雪花 ' + (Number(st.snowflakes) || 0));
+    html += '<div class="meta-line">' + meta.map(function (m) { return '<span>' + esc(m) + '</span>'; }).join('') + '</div>';
+    $('treeCard').innerHTML = html;
+
+    // 照片墙
+    var notes = Array.isArray(st.wallNotes) ? st.wallNotes.slice(-4) : [];
+    var w = '';
+    if (!notes.length) {
+      w = '<div class="wall-empty">墙上还没有留言——来当第一个留言的人吧～</div>';
+    } else {
+      w = '<div class="wall-mini"><div class="mini-notes">';
+      notes.forEach(function (n) {
+        w += '<div class="mini-note ' + (n.mine ? '' : 'friend') + '">' + esc(n.text) + '<span class="from">—— ' + esc(n.from) + '</span></div>';
+      });
+      w += '</div></div>';
+    }
+    $('wallMini').innerHTML = w;
+  }
+
+  function showMsg(text, tone) {
+    var el = $('msg');
+    el.textContent = text;
+    el.className = 'toast-msg' + (tone ? ' ' + tone : '');
+    el.classList.remove('hidden');
+    if (tone !== 'err') {
+      clearTimeout(showMsg._t);
+      showMsg._t = setTimeout(function () { el.classList.add('hidden'); }, 4000);
+    }
+  }
+
+  function showGateErr(text) { $('gateErr').textContent = text || ''; }
+
+  function enterTree(codeIn, nickIn) {
+    var c = String(codeIn || '').trim().toUpperCase();
+    var n = String(nickIn || '').trim().slice(0, 12);
+    if (!/^[A-Z0-9]{6}$/.test(c)) { showGateErr('树屋号是 6 位字母数字，比如 ABC234'); return Promise.resolve(); }
+    showGateErr('');
+    $('enterBtn').disabled = true;
+    $('enterBtn').textContent = '正在进入…';
+    return rpc('join_tree', { p_code: c, p_nickname: n }).then(function (res) {
+      if (!res || !res.ok) {
+        throw new Error(ERR_TEXT[res && res.error] || '进不去：' + (res && res.error));
+      }
+      code = c;
+      nick = n;
+      role = res.role || 'friend';
+      tree = res.tree;
+      try {
+        localStorage.setItem(CKEY, code);
+        localStorage.setItem(NKEY, nick);
+      } catch (e) {}
+      $('gate').classList.add('hidden');
+      $('treeView').classList.remove('hidden');
+      if (role === 'owner') {
+        showMsg('这是你自己的树屋～ 你可以在这里看看，或者把树屋号发给朋友来串门。', '');
+      } else {
+        showMsg('欢迎来到「' + (tree.tree_name || '小树') + '」的树屋！', '');
+      }
+      renderTree();
+    }).catch(function (e) {
+      showGateErr(e.message || String(e));
+    }).then(function () {
+      $('enterBtn').disabled = false;
+      $('enterBtn').textContent = '进树屋看看';
+    });
+  }
+
+  function refreshTree() {
+    return rpc('join_tree', { p_code: code, p_nickname: nick }).then(function (res) {
+      if (res && res.ok && res.tree) {
+        tree = res.tree;
+        role = res.role || role;
+        renderTree();
+      }
+    });
+  }
+
+  function doContribute(kind, text) {
+    if (busy) return;
+    busy = true;
+    setActsDisabled(true);
+    rpc('friend_contribute', { p_code: code, p_kind: kind, p_text: text || '' }).then(function (res) {
+      if (res && res.ok) {
+        if (kind === 'water') showMsg('💧 浇水成功！主人领取后：水分 +12 · 成长 +2', '');
+        else if (kind === 'fire') showMsg('🔥 添柴成功！主人领取后：温暖 +3 · 成长 +2', '');
+        else showMsg('✉️ 留言已送出！主人领取后就会挂到照片墙上', '');
+        if (kind === 'note') {
+          $('noteText').value = '';
+          $('noteBox').classList.add('hidden');
+        }
+        return refreshTree();
+      }
+      var err = res && res.error;
+      if (err === 'limit_reached') {
+        if (kind === 'water') showMsg('今天已经浇过水啦，明天再来～', 'warn');
+        else if (kind === 'fire') showMsg('今天已经添过柴啦，明天再来～', 'warn');
+        else showMsg('今天的 3 条留言都用完啦，明天再来～', 'warn');
+      } else {
+        showMsg(ERR_TEXT[err] || ('没成功：' + err), 'err');
+      }
+    }).catch(function (e) {
+      if (String(e.message || '').indexOf('limit_reached') >= 0) showMsg(ERR_TEXT.limit_reached, 'warn');
+      else showMsg('网络不太好，稍后再试～', 'err');
+    }).then(function () {
+      busy = false;
+      setActsDisabled(false);
+    });
+  }
+
+  function setActsDisabled(d) {
+    ['actWater', 'actFire', 'actNote', 'noteSend'].forEach(function (id) { $(id).disabled = d; });
+  }
+
+  function bind() {
+    $('enterBtn').addEventListener('click', function () {
+      enterTree($('code').value, $('nick').value);
+    });
+    $('code').addEventListener('keydown', function (e) { if (e.key === 'Enter') enterTree($('code').value, $('nick').value); });
+    $('actWater').addEventListener('click', function () { doContribute('water'); });
+    $('actFire').addEventListener('click', function () { doContribute('fire'); });
+    $('actNote').addEventListener('click', function () {
+      $('noteBox').classList.toggle('hidden');
+      if (!$('noteBox').classList.contains('hidden')) $('noteText').focus();
+    });
+    $('noteSend').addEventListener('click', function () {
+      var t = $('noteText').value.trim();
+      if (!t) { showMsg('先写一句留言再发送吧～', 'warn'); return; }
+      doContribute('note', t);
+    });
+    $('switchBtn').addEventListener('click', function () {
+      try { localStorage.removeItem(CKEY); } catch (e) {}
+      code = ''; nick = '';
+      tree = null;
+      $('treeView').classList.add('hidden');
+      $('gate').classList.remove('hidden');
+      $('gateErr').textContent = '';
+      $('nick').value = localStorage.getItem(NKEY) || '';
+    });
+  }
+
+  function boot() {
+    bind();
+    // 支持 ?code=XXXXXX 直接带树屋号进来
+    var m = /[?&]code=([A-Za-z0-9]{6})/.exec(location.search || '');
+    var savedCode = m ? m[1].toUpperCase() : '';
+    var savedNick = '';
+    try {
+      savedCode = savedCode || localStorage.getItem(CKEY) || '';
+      savedNick = localStorage.getItem(NKEY) || '';
+    } catch (e) {}
+    $('nick').value = savedNick;
+    if (savedCode) {
+      $('code').value = savedCode;
+      enterTree(savedCode, savedNick);
+    }
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>
