@@ -271,7 +271,7 @@
   <section id="hubView" class="hidden"><div id="hubRoot"></div></section>
 </div>
 
-<script src="qr.js"></script>
+<script src="qr.js?v=3"></script>
 <script src="scene.js"></script>
 <script>
 (function () {
@@ -1070,6 +1070,30 @@
     html += '<button id="makeHome" class="btn ghost" type="button">返回首页</button>';
     html += '</div>';
     $('quizRoot').innerHTML = html;
+    // 兜底：旧缓存版 qr.js（没有 draw）→ 用 toDataURL 生成二维码图片，再贴到卡片画布上
+    if (cardImg && lastCardNeedsQrImg && window.LTQr && typeof window.LTQr.toDataURL === 'function') {
+      try {
+        var qrUrl = window.LTQr.toDataURL(makeLink, 360);
+        if (qrUrl) {
+          var qim = new Image();
+          qim.onload = function () {
+            try {
+              var cv2 = lastCardCanvas;
+              var c2 = cv2 && cv2.getContext('2d');
+              if (!c2) return;
+              var qs = 168, qxx = 96, qyy = 324;
+              c2.fillStyle = '#ffffff';
+              c2.fillRect(qxx - 8, qyy - 8, qs + 16, qs + 16);
+              c2.drawImage(qim, qxx, qyy, qs, qs);
+              cardImg = cv2.toDataURL('image/png');
+              var curImg = document.getElementById('makeCard');
+              if (curImg) curImg.src = cardImg;
+            } catch (e) {}
+          };
+          qim.src = qrUrl;
+        }
+      } catch (e) {}
+    }
     var saveBtn = $('makeSave');
     if (saveBtn && cardImg) saveBtn.addEventListener('click', function () {
       try {
@@ -1100,8 +1124,12 @@
   }
 
   /* 把「树屋场景 + 标题 + 二维码」画成一张卡片 PNG（和分享卡片一个风格） */
+  var lastCardCanvas = null;
+  var lastCardNeedsQrImg = false;
   function makeQuizCardDataUrl(linkText) {
     try {
+      lastCardCanvas = null;
+      lastCardNeedsQrImg = false;
       var W = 360, H = 596;
       var cv = document.createElement('canvas');
       cv.width = W; cv.height = H;
@@ -1155,7 +1183,13 @@
       // 二维码
       var qsize = 168; var qx = Math.round((W - qsize) / 2); var qy = TY + 48;
       ctx.fillStyle = '#ffffff'; ctx.fillRect(qx - 8, qy - 8, qsize + 16, qsize + 16);
-      if (window.LTQr && window.LTQr.draw) window.LTQr.draw(ctx, linkText, qx, qy, qsize, '#1b1116', '#ffffff');
+      if (window.LTQr && typeof window.LTQr.draw === 'function') {
+        window.LTQr.draw(ctx, linkText, qx, qy, qsize, '#1b1116', '#ffffff');
+      } else {
+        // 浏览器缓存了旧版 qr.js（只有 toDataURL、没有 draw）：先留白，稍后用图片方式把二维码贴进来
+        lastCardNeedsQrImg = true;
+      }
+      lastCardCanvas = cv;
       ctx.fillStyle = '#ffe3a1'; ctx.font = '700 14px ' + FONT;
       ctx.fillText('手机扫一扫 · 直接开始答题', W / 2, qy + qsize + 14);
       // 页脚
@@ -1165,6 +1199,7 @@
       ctx.fillText('《小树的冬日世界》 · 默契大考验', W / 2, FY + 12);
       ctx.fillStyle = '#9c8677'; ctx.font = '600 10px ' + FONT;
       ctx.fillText(code ? ('树屋号 ' + code + ' · 来我的树屋一起养小树') : '来我的树屋一起养小树', W / 2, FY + 32);
+      lastCardCanvas = cv;
       return cv.toDataURL('image/png');
     } catch (e) { return ''; }
   }
