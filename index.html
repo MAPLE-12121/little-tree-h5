@@ -180,6 +180,9 @@
   .ny-paper { background: linear-gradient(180deg, #fffaf0 0%, #fbf1dc 100%); color: #4a362c; border-radius: 8px; padding: 18px 16px; transform: rotate(-1.2deg); box-shadow: 0 3px 0 rgba(0, 0, 0, 0.25), 0 10px 18px rgba(0, 0, 0, 0.35); margin: 10px 0; }
   .ny-text { font-size: 19px; font-weight: 800; line-height: 1.7; word-break: break-word; }
   .ny-from { text-align: right; margin-top: 8px; font-weight: 600; opacity: 0.75; }
+  .gate-or { display: flex; align-items: center; gap: 10px; color: var(--dim); font-size: 12px; margin: 16px 0 2px; }
+  .gate-or::before, .gate-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+  .owner-code { font-size: 28px; font-weight: 900; letter-spacing: 6px; color: var(--gold); margin: 4px 0 10px; font-variant-numeric: tabular-nums; }
 </style>
 </head>
 <body>
@@ -199,11 +202,16 @@
     <input id="nick" maxlength="12" autocomplete="off" placeholder="比如：阿雪" />
     <button id="enterBtn" class="btn primary" type="button">进树屋看看</button>
     <p id="gateErr" class="err"></p>
+    <div class="gate-or"><span>没有树屋号？</span></div>
+    <button id="createBtn" class="btn gold" type="button">🏠 创建我自己的树屋</button>
+    <p class="sub" style="margin: 8px 0 0">点一下就能在手机上建一个属于你的树屋，再复制链接发给朋友来串门～
+    <br/>（收到朋友分享的链接/二维码？打开后会直接进入 TA 的树屋。）</p>
   </section>
 
   <!-- 树卡片 -->
   <section id="treeView" class="hidden">
     <div class="card" id="treeCard"></div>
+    <div id="ownerShare"></div>
     <div class="card">
       <h2>留言墙</h2>
       <div id="wallMini"></div>
@@ -336,6 +344,55 @@
 
   function pct(v) { return Math.max(0, Math.min(100, Number(v) || 0)); }
 
+  function copyPlain(text, cb) {
+    function fallback() {
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        var ok = false;
+        try { ok = document.execCommand('copy'); } catch (e) {}
+        ta.remove();
+        return ok;
+      } catch (e) { return false; }
+    }
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () { cb(true); }, function () { cb(fallback()); });
+        return;
+      }
+    } catch (e) {}
+    cb(fallback());
+  }
+
+  function createMyTree() {
+    var btn = $('createBtn');
+    btn.disabled = true;
+    btn.textContent = '正在创建…';
+    showGateErr('');
+    var initState = { version: 1, treeName: '我的小树', personality: 'gentle', scene: 'cabin', buddy: 'cat', wishCard: '', growth: 0, water: 60, warmth: 50, snowflakes: 20, lightsOn: false, candlesOn: true, owned: [], placed: [], wallNotes: [] };
+    rpc('create_tree', { p_state: initState, p_name: '我的小树' }).then(function (res) {
+      if (!res || !res.ok || !res.tree) throw new Error('创建失败，请稍后再试');
+      code = res.tree.share_code;
+      nick = res.tree.tree_name || '我的小树';
+      role = 'owner';
+      tree = res.tree;
+      try { localStorage.setItem(CKEY, code); localStorage.setItem(NKEY, nick); } catch (e) {}
+      $('gate').classList.add('hidden');
+      $('treeView').classList.remove('hidden');
+      showMsg('你的树屋建好啦！把树屋号或邀请链接发给朋友，TA 就能来串门～', '');
+      renderTree();
+    }).catch(function (e) {
+      showGateErr(e.message || '创建失败，请稍后再试');
+    }).then(function () {
+      btn.disabled = false;
+      btn.textContent = '🏠 创建我自己的树屋';
+    });
+  }
+
   function renderTree() {
     if (!tree) return;
     var st = tree.state || {};
@@ -396,6 +453,22 @@
     }
     $('wallMini').innerHTML = w;
     drawSceneCanvas();
+    var os = $('ownerShare');
+    if (os) {
+      if (role === 'owner' && code) {
+        os.innerHTML = '<div class="card" style="text-align:center"><h2>我的树屋</h2><p class="sub">你的树屋号</p><div class="owner-code">' + esc(code) + '</div><button class="btn gold" type="button" id="ownerCopy">复制我的邀请链接</button><p class="sub" style="margin-top:8px">把树屋号或邀请链接发给朋友，朋友打开就能来你的树屋浇水、添柴、留言～</p></div>';
+        var copyBtn = document.getElementById('ownerCopy');
+        if (copyBtn) copyBtn.addEventListener('click', function () {
+          var link = location.origin + location.pathname + '?code=' + encodeURIComponent(code);
+          copyPlain(link, function (ok) {
+            copyBtn.textContent = ok ? '已复制邀请链接！' : '复制失败，请手动复制网址';
+            setTimeout(function () { copyBtn.textContent = '复制我的邀请链接'; }, 2000);
+          });
+        });
+      } else {
+        os.innerHTML = '';
+      }
+    }
   }
 
   function drawSceneCanvas() {
@@ -502,6 +575,7 @@
     $('enterBtn').addEventListener('click', function () {
       enterTree($('code').value, $('nick').value);
     });
+    $('createBtn').addEventListener('click', createMyTree);
     $('code').addEventListener('keydown', function (e) { if (e.key === 'Enter') enterTree($('code').value, $('nick').value); });
     $('actWater').addEventListener('click', function () { doContribute('water'); });
     $('actFire').addEventListener('click', function () { doContribute('fire'); });
