@@ -183,6 +183,8 @@
   .gate-or { display: flex; align-items: center; gap: 10px; color: var(--dim); font-size: 12px; margin: 16px 0 2px; }
   .gate-or::before, .gate-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
   .owner-code { font-size: 28px; font-weight: 900; letter-spacing: 6px; color: var(--gold); margin: 4px 0 10px; font-variant-numeric: tabular-nums; }
+  .quiz-link { width: 100%; font-size: 12px; text-align: left; word-break: break-all; resize: none; }
+  .hub-btns { display: flex; flex-direction: column; gap: 8px; }
 </style>
 </head>
 <body>
@@ -206,6 +208,8 @@
     <button id="createBtn" class="btn gold" type="button">🏠 创建我自己的树屋</button>
     <p class="sub" style="margin: 8px 0 0">点一下就能在手机上建一个属于你的树屋，再复制链接发给朋友来串门～
     <br/>（收到朋友分享的链接/二维码？打开后会直接进入 TA 的树屋。）</p>
+    <div class="gate-or"><span>或者</span></div>
+    <button id="gateQuizBtn" class="btn ghost" type="button" style="width: 100%">📝 默契大考验：出题考朋友 / 做朋友的题</button>
   </section>
 
   <!-- 树卡片 -->
@@ -230,6 +234,11 @@
       </div>
       <div id="msg" class="toast-msg hidden"></div>
     </div>
+    <div class="card">
+      <h2>默契大考验</h2>
+      <p class="sub">随机抽 10 道默契题：先选出你自己的答案，生成考卷链接发给朋友，让 TA 猜「你会选哪个」～</p>
+      <button id="treeQuizBtn" class="btn gold" type="button">📝 出题考朋友 / 输入考卷码</button>
+    </div>
     <button id="switchBtn" class="btn ghost" type="button">换个树屋号 / 改名字</button>
     <p class="foot">小树的冬日世界 · 手机串门页</p>
   </section>
@@ -239,6 +248,9 @@
 
   <!-- 跨年祝福视图（?ny=NY1-...） -->
   <section id="nyView" class="hidden"><div id="nyRoot"></div></section>
+
+  <!-- 默契大考验（出题 / 输入考卷码；?hub=1 可直接进） -->
+  <section id="hubView" class="hidden"><div id="hubRoot"></div></section>
 </div>
 
 <script src="scene.js"></script>
@@ -576,6 +588,8 @@
       enterTree($('code').value, $('nick').value);
     });
     $('createBtn').addEventListener('click', createMyTree);
+    $('gateQuizBtn').addEventListener('click', showHub);
+    $('treeQuizBtn').addEventListener('click', showHub);
     $('code').addEventListener('keydown', function (e) { if (e.key === 'Enter') enterTree($('code').value, $('nick').value); });
     $('actWater').addEventListener('click', function () { doContribute('water'); });
     $('actFire').addEventListener('click', function () { doContribute('fire'); });
@@ -632,6 +646,7 @@
     var items = parseQuizCode(rawCode);
     $('gate').classList.add('hidden');
     $('treeView').classList.add('hidden');
+    $('hubView').classList.add('hidden');
     $('quizView').classList.remove('hidden');
     var root = $('quizRoot');
     if (!items) {
@@ -712,12 +727,176 @@
     out += '<p class="quiz-score-sub">' + comment + '</p>';
     out += '<div class="quiz-review">' + html + '</div>';
     out += '<button class="btn primary" type="button" id="quizAgain">再答一次</button>';
+    out += '<button class="btn gold" type="button" id="quizMake">我也要出题考朋友</button>';
     out += '<button class="btn ghost" type="button" id="quizHome">回到首页</button>';
     out += '</div>';
     $('quizRoot').innerHTML = out;
     window.scrollTo(0, 0);
     $('quizAgain').addEventListener('click', function () { quizIdx = 0; quizAnswers = []; renderQuizQuestion(); });
+    $('quizMake').addEventListener('click', leaveQuizToHub);
     $('quizHome').addEventListener('click', function () { location.href = location.pathname; });
+  }
+
+  /* ---------------- 默契大考验：手机端出题（随机 10 题 → 生成考卷链接）/ 输入考卷码 ---------------- */
+  var QZ_MAKE_N = 10;
+  var makeQs = [];
+  var makePicked = [];
+  var makeIdx = 0;
+  var makeLink = '';
+
+  function b64uEncode(str) {
+    var bytes = new TextEncoder().encode(str);
+    var bin = '';
+    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    var out = btoa(bin).split('+').join('-').split('/').join('_');
+    while (out.charAt(out.length - 1) === '=') out = out.slice(0, -1);
+    return out;
+  }
+
+  function encodeMadeQuiz(items) {
+    return 'QZ1-' + b64uEncode(JSON.stringify({ v: 1, i: items }));
+  }
+
+  function extractQuizCode(raw) {
+    var s = String(raw || '').trim();
+    if (!s) return '';
+    var m = /[?&]quiz=([^&# \t\r\n]+)/.exec(s);
+    if (m) { try { s = decodeURIComponent(m[1]); } catch (e) { s = m[1]; } }
+    var k = s.indexOf('QZ1-');
+    if (k > 0) s = s.slice(k);
+    s = s.replace(/[ \t\r\n]+/g, '');
+    return s.indexOf('QZ1-') === 0 ? s : '';
+  }
+
+  function loadBank() {
+    if (Object.keys(quizBank).length) return Promise.resolve(quizBank);
+    return fetch('bond-bank.json').then(function (r) { return r.json(); }).then(function (list) {
+      quizBank = {};
+      (list || []).forEach(function (q) { quizBank[q.id] = q; });
+      return quizBank;
+    });
+  }
+
+  function leaveHub() {
+    $('hubView').classList.add('hidden');
+    if (tree && code) $('treeView').classList.remove('hidden');
+    else $('gate').classList.remove('hidden');
+    window.scrollTo(0, 0);
+  }
+
+  function leaveQuizToHub() {
+    $('quizView').classList.add('hidden');
+    showHub();
+  }
+
+  function showHub() {
+    $('gate').classList.add('hidden');
+    $('treeView').classList.add('hidden');
+    $('quizView').classList.add('hidden');
+    $('nyView').classList.add('hidden');
+    $('hubView').classList.remove('hidden');
+    renderHubHome();
+    window.scrollTo(0, 0);
+  }
+
+  function renderHubHome() {
+    $('hubRoot').innerHTML =
+      '<div class="card">' +
+      '<div style="font-size:40px;line-height:1;text-align:center">🎯</div>' +
+      '<h2 style="text-align:center;font-size:18px;margin:6px 0 4px">默契大考验</h2>' +
+      '<p class="sub" style="text-align:center">随机抽 ' + QZ_MAKE_N + ' 道默契题：先选出你自己的答案，生成考卷链接发给朋友，让 TA 猜「你会选哪个」～</p>' +
+      '<button id="hubMake" class="btn primary" type="button">🎲 出题考朋友（随机 ' + QZ_MAKE_N + ' 题）</button>' +
+      '</div>' +
+      '<div class="card">' +
+      '<h2>✍️ 做朋友的题</h2>' +
+      '<p class="sub">把朋友发来的考卷链接或 QZ1- 考卷码粘贴到下面：</p>' +
+      '<input id="hubCode" placeholder="粘贴考卷链接 / QZ1- 考卷码" autocomplete="off" spellcheck="false" />' +
+      '<p id="hubErr" class="err"></p>' +
+      '<button id="hubTake" class="btn gold" type="button">开始答卷</button>' +
+      '</div>' +
+      '<button id="hubBack" class="btn ghost" type="button">返回</button>';
+    $('hubMake').addEventListener('click', startMakeQuiz);
+    $('hubTake').addEventListener('click', takeFromInput);
+    $('hubBack').addEventListener('click', leaveHub);
+    var inp = $('hubCode');
+    inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') takeFromInput(); });
+  }
+
+  function takeFromInput() {
+    var c = extractQuizCode($('hubCode').value);
+    if (!c) { $('hubErr').textContent = '没有识别到考卷码：应该是以 QZ1- 开头的一串字符，或带 ?quiz= 的链接～'; return; }
+    $('hubErr').textContent = '';
+    startQuiz(c);
+  }
+
+  function startMakeQuiz() {
+    $('hubErr').textContent = '';
+    loadBank().then(function (bank) {
+      var pool = Object.keys(bank);
+      for (var i = pool.length - 1; i > 0; i--) {
+        var j = Math.floor(Math.random() * (i + 1));
+        var t = pool[i]; pool[i] = pool[j]; pool[j] = t;
+      }
+      makeQs = pool.slice(0, Math.min(QZ_MAKE_N, pool.length)).map(function (id) { return bank[id]; });
+      makePicked = [];
+      makeIdx = 0;
+      makeLink = '';
+      $('hubView').classList.add('hidden');
+      $('quizView').classList.remove('hidden');
+      renderMakeQuestion();
+    }).catch(function () {
+      $('hubErr').textContent = '题目加载失败，网络不太好，稍后再试试～';
+    });
+  }
+
+  function renderMakeQuestion() {
+    var q = makeQs[makeIdx];
+    var html = '<div class="card">';
+    html += '<p class="quiz-progress">出题考朋友 · 第 ' + (makeIdx + 1) + ' / ' + makeQs.length + ' 题 · 选出你自己的答案</p>';
+    html += '<p class="quiz-qtitle">' + esc(q.q) + '</p>';
+    for (var i = 0; i < q.o.length; i++) {
+      html += '<button class="quiz-opt" type="button" data-i="' + i + '"><span class="lab">' + QZ_TITLES[i] + '</span><span>' + esc(q.o[i]) + '</span></button>';
+    }
+    html += '</div>';
+    $('quizRoot').innerHTML = html;
+    var btns = $('quizRoot').querySelectorAll('.quiz-opt');
+    for (var b = 0; b < btns.length; b++) {
+      btns[b].addEventListener('click', function (e) {
+        makePicked.push([makeQs[makeIdx].id, Number(e.currentTarget.getAttribute('data-i'))]);
+        makeIdx++;
+        if (makeIdx < makeQs.length) renderMakeQuestion();
+        else renderMakeDone();
+      });
+    }
+    window.scrollTo(0, 0);
+  }
+
+  function renderMakeDone() {
+    var qz = encodeMadeQuiz(makePicked);
+    makeLink = location.origin + location.pathname + '?quiz=' + encodeURIComponent(qz);
+    var html = '<div class="card" style="text-align:center">';
+    html += '<div style="font-size:40px;line-height:1">🎉</div>';
+    html += '<h2 style="font-size:19px;margin:8px 0 4px">你的默契考卷做好啦！</h2>';
+    html += '<p class="sub">把下面的链接发给朋友，打开就能猜「你会选哪个」，最后会算出你们的默契度～</p>';
+    html += '<textarea id="makeLink" class="quiz-link" readonly rows="3">' + esc(makeLink) + '</textarea>';
+    html += '<button id="makeCopy" class="btn primary" type="button">复制考卷链接</button>';
+    html += '<button id="makeAgain" class="btn gold" type="button" style="margin-top:8px">🎲 换一批题目重新出</button>';
+    html += '<button id="makeHome" class="btn ghost" type="button">返回首页</button>';
+    html += '</div>';
+    $('quizRoot').innerHTML = html;
+    var ta = $('makeLink');
+    if (ta) ta.addEventListener('focus', function () { ta.select(); });
+    $('makeCopy').addEventListener('click', function () {
+      copyPlain(makeLink, function (ok) {
+        var b = $('makeCopy');
+        if (!b) return;
+        b.textContent = ok ? '已复制！发给朋友吧～' : '复制失败，请长按上面的链接手动复制';
+        setTimeout(function () { var bb = $('makeCopy'); if (bb) bb.textContent = '复制考卷链接'; }, 2200);
+      });
+    });
+    $('makeAgain').addEventListener('click', startMakeQuiz);
+    $('makeHome').addEventListener('click', leaveQuizToHub);
+    window.scrollTo(0, 0);
   }
 
   /* ---------------- 跨年祝福（?ny=NY1-...）：跨年零点后、做完 10 道默契题才能拆 ---------------- */
@@ -758,6 +937,7 @@
     $('gate').classList.add('hidden');
     $('treeView').classList.add('hidden');
     $('quizView').classList.add('hidden');
+    $('hubView').classList.add('hidden');
     $('nyView').classList.remove('hidden');
     if (!nyData) {
       $('nyRoot').innerHTML = '<div class="card"><h2>这封跨年祝福打不开</h2><p class="sub">链接好像不完整，让朋友重新发一次吧～</p></div>';
@@ -879,6 +1059,7 @@
     }, 900);
     var qm = /[?&]quiz=([^&#]+)/.exec(location.search || '');
     if (qm) { startQuiz(decodeURIComponent(qm[1])); return; }
+    if (/[?&]hub=1(?:&|$)/.test(location.search || '')) { showHub(); return; }
     // 支持 ?code=XXXXXX 直接带树屋号进来
     var m = /[?&]code=([A-Za-z0-9]{6})/.exec(location.search || '');
     var savedCode = m ? m[1].toUpperCase() : '';
