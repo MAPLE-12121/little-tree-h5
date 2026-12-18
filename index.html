@@ -196,6 +196,9 @@
   .rank-score { flex: none; font-weight: 900; color: var(--gold); font-variant-numeric: tabular-nums; }
   .rank-score small { font-weight: 600; color: var(--dim); font-size: 11px; }
   .ok-msg { font-size: 12.5px; color: var(--green); margin: 0 0 6px; }
+  .rank-live { font-size: 11px; color: var(--green); font-weight: 700; margin-left: 6px; }
+  .rank-refresh { text-align: center; margin: 10px 0 0; font-size: 12px; color: var(--dim); }
+  .quiz-card-img { display: block; width: 100%; max-width: 320px; height: auto; margin: 10px auto 0; border-radius: 14px; }
 </style>
 </head>
 <body>
@@ -227,6 +230,10 @@
   <section id="treeView" class="hidden">
     <div class="card" id="treeCard"></div>
     <div id="ownerShare"></div>
+    <div class="card" id="treeRankCard">
+      <h2>🏆 默契排行榜 <small class="rank-live">实时更新</small></h2>
+      <div id="treeRankBody"><p class="sub">加载中…</p></div>
+    </div>
     <div class="card">
       <h2>留言墙</h2>
       <div id="wallMini"></div>
@@ -493,12 +500,32 @@
         os.innerHTML = '';
       }
     }
+    refreshTreeRank();
   }
 
   function drawSceneCanvas() {
     var c = document.getElementById('sceneCanvas');
     if (!c || !window.TreeScene || !tree) return;
     try { window.TreeScene.draw(c, tree.state || {}); } catch (e) { c.classList.add('hidden'); }
+  }
+
+  // 场景动画：requestAnimationFrame 循环，约 30fps（原来 900ms 才重画一次，看起来卡卡的）
+  var sceneLoopOn = false;
+  function startSceneLoop() {
+    if (sceneLoopOn) return;
+    sceneLoopOn = true;
+    var lastDraw = 0;
+    function tick(ts) {
+      window.requestAnimationFrame(tick);
+      if (!tree) return;
+      var tv = $('treeView');
+      if (!tv || tv.classList.contains('hidden')) return;
+      if (document.hidden) return;
+      if (ts - lastDraw < 33) return;
+      lastDraw = ts;
+      drawSceneCanvas();
+    }
+    window.requestAnimationFrame(tick);
   }
 
   function showMsg(text, tone) {
@@ -659,6 +686,7 @@
   function startQuiz(rawCode) {
     var items = parseQuizCode(rawCode);
     quizRawCode = String(rawCode || '').replace(/[ \t\r\n]+/g, '');
+    if (items) { try { localStorage.setItem('lt_h5_lastquiz', quizRawCode); } catch (e) {} }
     $('gate').classList.add('hidden');
     $('treeView').classList.add('hidden');
     $('hubView').classList.add('hidden');
@@ -764,26 +792,27 @@
   }
 
   /* ---------------- 默契排行榜（Supabase quiz_scores：按答对题数排名） ---------------- */
+  // 考卷码 → 排行榜短 id：双 FNV-1a 32 位；和桌面端 quizMaker.ts 的 quizIdOf 完全一致（纯 JS 同步）
   function quizIdOf(rawCode) {
     var norm = String(rawCode || '').replace(/[ \t\r\n]+/g, '');
-    if (window.crypto && crypto.subtle && window.TextEncoder) {
-      return crypto.subtle.digest('SHA-256', new TextEncoder().encode(norm)).then(function (buf) {
-        var arr = new Uint8Array(buf);
-        var hex = '';
-        for (var i = 0; i < 8; i++) hex += ('0' + arr[i].toString(16)).slice(-2);
-        return 'q_' + hex;
-      }).catch(function () { return quizIdFallback(norm); });
-    }
-    return Promise.resolve(quizIdFallback(norm));
-  }
-
-  function quizIdFallback(norm) {
     var h1 = 2166136261, h2 = 0x9e3779b9;
     for (var k = 0; k < norm.length; k++) {
       h1 ^= norm.charCodeAt(k); h1 = Math.imul(h1, 16777619);
       h2 ^= norm.charCodeAt(k); h2 = Math.imul(h2, 16777619);
     }
     return 'q_' + ('00000000' + (h1 >>> 0).toString(16)).slice(-8) + ('00000000' + (h2 >>> 0).toString(16)).slice(-8);
+  }
+
+  function rankRowsHtml(scores, myNick) {
+    var html = '';
+    for (var i = 0; i < scores.length; i++) {
+      var it = scores[i];
+      var medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : String(i + 1);
+      var pctTxt = it.total ? Math.round((it.score / it.total) * 100) : 0;
+      var mine = myNick && it.nickname === myNick ? ' me' : '';
+      html += '<div class="rank-row' + mine + '"><span class="rank-no">' + medal + '</span><span class="rank-nick">' + esc(it.nickname) + '</span><span class="rank-score">' + it.score + ' / ' + it.total + '<small> 答对 ' + pctTxt + '%</small></span></div>';
+    }
+    return html;
   }
 
   function renderRankRows(res, myNick) {
@@ -794,14 +823,7 @@
       listEl.innerHTML = '<p class="sub">还没有人上榜，快来当第一个吧！</p>';
       return;
     }
-    var html = '';
-    for (var i = 0; i < scores.length; i++) {
-      var it = scores[i];
-      var medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : String(i + 1);
-      var pctTxt = it.total ? Math.round((it.score / it.total) * 100) : 0;
-      var mine = myNick && it.nickname === myNick ? ' me' : '';
-      html += '<div class="rank-row' + mine + '"><span class="rank-no">' + medal + '</span><span class="rank-nick">' + esc(it.nickname) + '</span><span class="rank-score">' + it.score + ' / ' + it.total + '<small> 答对 ' + pctTxt + '%</small></span></div>';
-    }
+    var html = rankRowsHtml(scores, myNick);
     if (res.count && res.count > scores.length) html += '<p class="sub" style="text-align:center;margin:8px 0 0">共 ' + res.count + ' 人参与，这里显示前 ' + scores.length + ' 名</p>';
     listEl.innerHTML = html;
   }
@@ -844,13 +866,53 @@
       });
     });
 
-    quizIdOf(quizRawCode).then(function (id) {
-      qid = id;
-      quizRankId = id;
-      load('');
+    qid = quizIdOf(quizRawCode);
+    quizRankId = qid;
+    load('');
+  }
+
+  /* ---------------- 树屋页：实时排行榜（每 5 秒刷新；优先用云端同步来的考卷码） ---------------- */
+  function activeQuizCode() {
+    if (tree && tree.state && typeof tree.state.quizCode === 'string' && tree.state.quizCode.indexOf('QZ1-') === 0) {
+      return tree.state.quizCode.replace(/[ \t\r\n]+/g, '');
+    }
+    try { return localStorage.getItem('lt_h5_myquiz') || localStorage.getItem('lt_h5_lastquiz') || ''; } catch (e) { return ''; }
+  }
+
+  var treeRankBusy = false;
+  function refreshTreeRank() {
+    var body = $('treeRankBody');
+    if (!body || treeRankBusy) return;
+    var qc = activeQuizCode();
+    if (!qc || qc.indexOf('QZ1-') !== 0) {
+      if (!body.getAttribute('data-empty')) {
+        body.setAttribute('data-empty', '1');
+        body.innerHTML = '<p class="sub">还没有考卷排行～ 点下面「📝 出题考朋友 / 输入考卷码」出一张考卷，朋友答完后<b>答对题数会实时显示在这里</b>。</p>';
+      }
+      return;
+    }
+    body.removeAttribute('data-empty');
+    treeRankBusy = true;
+    var qid = quizIdOf(qc);
+    rpc('get_quiz_scores', { p_quiz: qid }).then(function (res) {
+      var body2 = $('treeRankBody');
+      if (!body2) return;
+      var scores = (res && res.scores) || [];
+      var html = '';
+      if (!scores.length) {
+        html = '<p class="sub">考卷已经准备好啦～ 还没有朋友交卷，把考卷二维码发给朋友吧！</p>';
+      } else {
+        var myNick = '';
+        try { myNick = localStorage.getItem('lt_h5_ranknick') || localStorage.getItem(NKEY) || ''; } catch (e) {}
+        html = rankRowsHtml(scores, myNick);
+        if (res.count && res.count > scores.length) html += '<p class="sub" style="text-align:center;margin:8px 0 0">共 ' + res.count + ' 人参与，显示前 ' + scores.length + ' 名</p>';
+      }
+      html += '<p class="sub rank-refresh">🔄 实时更新 · 共 ' + ((res && res.count) || 0) + ' 人参与</p>';
+      body2.innerHTML = html;
     }).catch(function () {
-      if (listEl0) listEl0.innerHTML = '<p class="sub">排行榜暂时加载不了</p>';
-    });
+      var body2 = $('treeRankBody');
+      if (body2 && !body2.querySelector('.rank-row')) body2.innerHTML = '<p class="sub">排行榜暂时加载不了，稍后会自动重试～</p>';
+    }).then(function () { treeRankBusy = false; });
   }
 
   /* ---------------- 默契大考验：手机端出题（随机 10 题 → 生成考卷链接）/ 输入考卷码 ---------------- */
@@ -990,33 +1052,121 @@
   function renderMakeDone() {
     var qz = encodeMadeQuiz(makePicked);
     makeLink = location.origin + location.pathname + '?quiz=' + encodeURIComponent(qz);
+    try { localStorage.setItem('lt_h5_myquiz', qz); } catch (e) {}
+    var cardImg = '';
+    try { cardImg = makeQuizCardDataUrl(makeLink); } catch (e) { cardImg = ''; }
     var html = '<div class="card" style="text-align:center">';
     html += '<div style="font-size:40px;line-height:1">🎉</div>';
     html += '<h2 style="font-size:19px;margin:8px 0 4px">你的默契考卷做好啦！</h2>';
-    html += '<p class="sub">让朋友<b>直接用手机扫一扫下面的二维码</b>，就能打开考卷开始答题，最后会算出你们的默契度～<br/>也可以复制下面的链接发给朋友：</p>';
-    var qrImg = '';
-    try { if (window.LTQr && window.LTQr.toDataURL) qrImg = window.LTQr.toDataURL(makeLink, 320); } catch (e) { qrImg = ''; }
-    if (qrImg) html += '<img id="makeQr" class="quiz-qr" src="' + qrImg + '" alt="默契考卷二维码" width="220" height="220" />';
-    if (qrImg) html += '<p class="sub" style="font-size:12px">↑ 手机相机 / 微信「扫一扫」直接进入答题</p>';
-    html += '<textarea id="makeLink" class="quiz-link" readonly rows="3">' + esc(makeLink) + '</textarea>';
-    html += '<button id="makeCopy" class="btn primary" type="button">复制考卷链接</button>';
-    html += '<button id="makeAgain" class="btn gold" type="button" style="margin-top:8px">🎲 换一批题目重新出</button>';
+    html += '<p class="sub">把下面这张卡片发给朋友，或让朋友<b>用手机扫一扫卡片上的二维码</b>，直接开始答题～</p>';
+    if (cardImg) {
+      html += '<img id="makeCard" class="quiz-card-img" src="' + cardImg + '" alt="默契考卷卡片（场景 + 二维码）" />';
+      html += '<p class="sub" style="font-size:12px">↑ 卡片里有你的小树场景和二维码 · 也可以长按图片保存</p>';
+    }
+    html += '<button id="makeSave" class="btn primary" type="button"' + (cardImg ? '' : ' disabled') + '>💾 保存图片</button>';
+    html += '<textarea id="makeLink" class="quiz-link" readonly rows="3" style="margin-top:10px">' + esc(makeLink) + '</textarea>';
+    html += '<button id="makeCopy" class="btn gold" type="button">复制考卷链接</button>';
+    html += '<button id="makeAgain" class="btn ghost" type="button">🎲 换一批题目重新出</button>';
     html += '<button id="makeHome" class="btn ghost" type="button">返回首页</button>';
     html += '</div>';
     $('quizRoot').innerHTML = html;
+    var saveBtn = $('makeSave');
+    if (saveBtn && cardImg) saveBtn.addEventListener('click', function () {
+      try {
+        var d = new Date();
+        var aEl = document.createElement('a');
+        aEl.href = cardImg;
+        aEl.download = '默契考卷-' + d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate() + '.png';
+        document.body.appendChild(aEl);
+        aEl.click();
+        aEl.remove();
+        saveBtn.textContent = '已保存～（没看到？长按图片保存）';
+        setTimeout(function () { var bb = $('makeSave'); if (bb) bb.textContent = '💾 保存图片'; }, 2400);
+      } catch (e) {}
+    });
     var ta = $('makeLink');
     if (ta) ta.addEventListener('focus', function () { ta.select(); });
     $('makeCopy').addEventListener('click', function () {
       copyPlain(makeLink, function (ok) {
-        var b = $('makeCopy');
-        if (!b) return;
-        b.textContent = ok ? '已复制！发给朋友吧～' : '复制失败，请长按上面的链接手动复制';
-        setTimeout(function () { var bb = $('makeCopy'); if (bb) bb.textContent = '复制考卷链接'; }, 2200);
+        var bb = $('makeCopy');
+        if (!bb) return;
+        bb.textContent = ok ? '已复制！发给朋友吧～' : '复制失败，请长按上面的链接手动复制';
+        setTimeout(function () { var b2 = $('makeCopy'); if (b2) b2.textContent = '复制考卷链接'; }, 2200);
       });
     });
     $('makeAgain').addEventListener('click', startMakeQuiz);
     $('makeHome').addEventListener('click', leaveQuizToHub);
     window.scrollTo(0, 0);
+  }
+
+  /* 把「树屋场景 + 标题 + 二维码」画成一张卡片 PNG（和分享卡片一个风格） */
+  function makeQuizCardDataUrl(linkText) {
+    try {
+      var W = 360, H = 596;
+      var cv = document.createElement('canvas');
+      cv.width = W; cv.height = H;
+      var ctx = cv.getContext('2d');
+      if (!ctx) return '';
+      var FONT = '"Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif';
+      ctx.fillStyle = '#1b1116'; ctx.fillRect(0, 0, W, H);
+      for (var i = 0; i < 70; i++) {
+        var hx = Math.sin(i * 12.9898) * 43758.5453; hx = hx - Math.floor(hx);
+        var hy = Math.sin((i + 50) * 78.233) * 12543.853; hy = hy - Math.floor(hy);
+        ctx.fillStyle = 'rgba(255,255,255,0.05)';
+        ctx.fillRect(Math.floor(hx * W), Math.floor(hy * H), 2, 2);
+      }
+      ctx.fillStyle = '#0d070a'; ctx.fillRect(0, 0, W, 6); ctx.fillRect(0, H - 6, W, 6); ctx.fillRect(0, 0, 6, H); ctx.fillRect(W - 6, 0, 6, H);
+      ctx.fillStyle = '#f0b23e'; ctx.fillRect(6, 6, W - 12, 2); ctx.fillRect(6, H - 8, W - 12, 2); ctx.fillRect(6, 6, 2, H - 12); ctx.fillRect(W - 8, 6, 2, H - 12);
+      ctx.textBaseline = 'top'; ctx.textAlign = 'left';
+      ctx.fillStyle = '#ffe3a1'; ctx.font = '800 22px ' + FONT; ctx.fillText('默契大考验', 22, 20);
+      var d = new Date();
+      ctx.textAlign = 'right'; ctx.fillStyle = '#c2ab98'; ctx.font = '600 12px ' + FONT;
+      ctx.fillText(d.getFullYear() + ' 年 ' + (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日', W - 22, 28);
+      var st = (tree && tree.state) || {};
+      var tname = String(st.treeName || (tree && tree.tree_name) || '小树').slice(0, 12);
+      ctx.textAlign = 'left'; ctx.fillStyle = '#f6e8d2'; ctx.font = '700 15px ' + FONT;
+      ctx.fillText('「' + tname + '」的默契考卷 · 你有多懂我？', 22, 52, W - 44);
+      // 场景截图
+      var SX = 20, SY = 82, SW = 320, SH = 180;
+      if (window.TreeScene) {
+        try {
+          var sc = document.createElement('canvas'); sc.width = 480; sc.height = 270;
+          var sctx = sc.getContext('2d');
+          if (sctx) {
+            sctx.imageSmoothingEnabled = false;
+            var cardState = (tree && tree.state && typeof tree.state === 'object' && tree.state.scene) ? tree.state
+              : { scene: 'cabin', growth: 60, lightsOn: true, candlesOn: true, buddy: 'cat', placed: [] };
+            window.TreeScene.draw(sc, cardState);
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(sc, SX, SY, SW, SH);
+          }
+        } catch (e) {}
+      }
+      ctx.fillStyle = '#0d070a';
+      ctx.fillRect(SX - 3, SY - 3, SW + 6, 3); ctx.fillRect(SX - 3, SY + SH, SW + 6, 3);
+      ctx.fillRect(SX - 3, SY - 3, 3, SH + 6); ctx.fillRect(SX + SW, SY - 3, 3, SH + 6);
+      // 说明
+      var TY = SY + SH + 14;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#f6e8d2'; ctx.font = '800 18px ' + FONT;
+      ctx.fillText('随机 10 道关于我的默契题', W / 2, TY);
+      ctx.fillStyle = '#d8c3ae'; ctx.font = '600 13px ' + FONT;
+      ctx.fillText('猜猜我会选哪个？答完看默契度和排行榜', W / 2, TY + 26);
+      // 二维码
+      var qsize = 168; var qx = Math.round((W - qsize) / 2); var qy = TY + 48;
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(qx - 8, qy - 8, qsize + 16, qsize + 16);
+      if (window.LTQr && window.LTQr.draw) window.LTQr.draw(ctx, linkText, qx, qy, qsize, '#1b1116', '#ffffff');
+      ctx.fillStyle = '#ffe3a1'; ctx.font = '700 14px ' + FONT;
+      ctx.fillText('手机扫一扫 · 直接开始答题', W / 2, qy + qsize + 14);
+      // 页脚
+      var FY = qy + qsize + 38;
+      ctx.fillStyle = 'rgba(240,178,62,0.35)'; ctx.fillRect(24, FY, W - 48, 1);
+      ctx.fillStyle = '#ffe3a1'; ctx.font = '700 13px ' + FONT;
+      ctx.fillText('《小树的冬日世界》 · 默契大考验', W / 2, FY + 12);
+      ctx.fillStyle = '#9c8677'; ctx.font = '600 10px ' + FONT;
+      ctx.fillText(code ? ('树屋号 ' + code + ' · 来我的树屋一起养小树') : '来我的树屋一起养小树', W / 2, FY + 32);
+      return cv.toDataURL('image/png');
+    } catch (e) { return ''; }
   }
 
   /* ---------------- 跨年祝福（?ny=NY1-...）：跨年零点后、做完 10 道默契题才能拆 ---------------- */
@@ -1174,9 +1324,10 @@
     bind();
     var nym = /[?&]ny=([^&#]+)/.exec(location.search || '');
     if (nym) { startNewYear(decodeURIComponent(nym[1])); return; }
+    startSceneLoop();
     setInterval(function () {
-      if (tree && !$('treeView').classList.contains('hidden')) drawSceneCanvas();
-    }, 900);
+      if (!$('treeView').classList.contains('hidden') && !document.hidden) refreshTreeRank();
+    }, 5000);
     var qm = /[?&]quiz=([^&#]+)/.exec(location.search || '');
     if (qm) { startQuiz(decodeURIComponent(qm[1])); return; }
     if (/[?&]hub=1(?:&|$)/.test(location.search || '')) { showHub(); return; }
