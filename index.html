@@ -696,6 +696,7 @@
   var quizAnswers = [];
   var quizRawCode = '';
   var quizRankId = '';
+  var quizRankReload = null;
   var quizCreatorCode = '';
   var quizCreatorName = '';
 
@@ -850,7 +851,7 @@
       '</div>';
     out += '<div class="card" id="rankCard">' +
       '<h2>🏆 默契排行榜</h2>' +
-      '<p class="sub">答对题数越多，排名越靠前～ 把你的成绩也挂上去吧：</p>' +
+      '<p class="sub">答对题数越多，排名越靠前～ 在上面写完祝福，会自动用你的署名上榜；也可以在这里单独提交成绩：</p>' +
       '<div class="rank-form">' +
       '<input id="rankNick" maxlength="12" autocomplete="off" placeholder="你的昵称（12 字内）" />' +
       '<button id="rankSubmit" class="btn gold" type="button">提交成绩</button>' +
@@ -939,6 +940,7 @@
           var gm = $('nyGoMake');
           if (gm) gm.addEventListener('click', leaveQuizToHub);
         }
+        autoSubmitQuizScore(from);
         btn.textContent = '🔒 再送一封';
       }).catch(function (e) {
         var em = (e && e.message) || '';
@@ -1087,7 +1089,31 @@
 
     qid = quizIdOf(quizRawCode);
     quizRankId = qid;
+    quizRankReload = load;
     load('');
+  }
+
+  /* 本次答题得分（答对了几题）；还没答完/没在答题页时返回 null */
+  function myQuizScore() {
+    if (!quizItems.length || quizAnswers.length < quizItems.length) return null;
+    var score = 0;
+    for (var k = 0; k < quizItems.length; k++) if (quizAnswers[k] === quizItems[k][1]) score++;
+    return { score: score, total: quizItems.length };
+  }
+
+  /* 送完祝福 → 自动用祝福里的署名把这次默契成绩挂上排行榜（同一昵称云端只保留最高分，重复提交无害） */
+  function autoSubmitQuizScore(nick) {
+    var r = myQuizScore();
+    if (!r || !quizRankId || !nick) return;
+    rpc('submit_quiz_score', { p_quiz: quizRankId, p_nick: nick, p_score: r.score, p_total: r.total }).then(function (res) {
+      if (!res || !res.ok) return;
+      try { localStorage.setItem('lt_h5_ranknick', nick); } catch (e) {}
+      var rn = $('rankNick');
+      if (rn && !rn.value) rn.value = nick;
+      var msg = $('rankMsg');
+      if (msg) { msg.className = 'ok-msg'; msg.textContent = '已用署名「' + nick + '」自动上榜：' + r.score + ' / ' + r.total; }
+      if (quizRankReload) quizRankReload(nick);
+    }).catch(function () {});
   }
 
   /* ---------------- 树屋页：实时排行榜（每 5 秒刷新；优先用云端同步来的考卷码） ---------------- */
