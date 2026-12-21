@@ -385,10 +385,18 @@
 
   function stageOf(g) {
     g = Number(g) || 0;
-    if (g >= 130) return { name: '冬日守护树', next: null };
-    if (g >= 70) return { name: '闪亮圣诞树', next: 130 };
-    if (g >= 30) return { name: '蓬松小树', next: 70 };
-    return { name: '小树苗', next: 30 };
+    if (g >= 300) return { name: '星河圣诞树', next: null, min: 300 };
+    if (g >= 200) return { name: '雪夜许愿树', next: 300, min: 200 };
+    if (g >= 130) return { name: '冬日守护树', next: 200, min: 130 };
+    if (g >= 70) return { name: '闪亮圣诞树', next: 130, min: 70 };
+    if (g >= 30) return { name: '蓬松小树', next: 70, min: 30 };
+    return { name: '小树苗', next: 30, min: 0 };
+  }
+  function warmthTierName(w) {
+    w = Number(w) || 0;
+    if (w >= 80) return '暖融融';
+    if (w >= 40) return '舒适';
+    return '冰凉';
   }
   var SCENES = { cabin: '温暖木屋', yard: '雪地小院', aurora: '极光冰湖', island: '魔法漂浮岛', dome: '星空天文台' };
   var BUDDIES = { cat: '团子', dog: '豆豆', bunny: '雪团', snowman: '雪宝', fairy: '雪灵', bird: '啾啾' };
@@ -459,10 +467,7 @@
     var g = Number(st.growth) || 0;
     var stage = stageOf(g);
     var nextTxt = stage.next ? (g.toFixed(0) + ' / ' + stage.next) : (g.toFixed(0) + '（已满级）');
-    var growPct = stage.next ? Math.min(100, ((g % 30) / 30) * 100) : 100;
-    if (stage.next === 70) growPct = Math.min(100, (g / 70) * 100);
-    if (stage.next === 130) growPct = Math.min(100, ((g - 70) / 60) * 100);
-    if (stage.next === 30) growPct = Math.min(100, (g / 30) * 100);
+    var growPct = stage.next ? Math.min(100, ((g - stage.min) / (stage.next - stage.min)) * 100) : 100;
     var html = '';
     html += '<canvas id="sceneCanvas" class="scene-canvas" width="480" height="270" aria-label="小树所在场景"></canvas>';
     html += '<div class="tree-head">';
@@ -485,7 +490,7 @@
     html += '</div></div>';
     html += '<div class="bars">';
     html += '<div class="bar-row"><span class="name">💧 水分</span><span class="bar water"><i style="width:' + pct(st.water) + '%"></i></span><span class="val">' + Math.round(Number(st.water) || 0) + ' / 100</span></div>';
-    html += '<div class="bar-row"><span class="name">🔥 温暖</span><span class="bar warm"><i style="width:' + pct(st.warmth) + '%"></i></span><span class="val">' + Math.round(Number(st.warmth) || 0) + ' / 100</span></div>';
+    html += '<div class="bar-row"><span class="name">🔥 温暖</span><span class="bar warm"><i style="width:' + pct(st.warmth) + '%"></i></span><span class="val">' + Math.round(Number(st.warmth) || 0) + ' / 100 · ' + warmthTierName(st.warmth) + '</span></div>';
     html += '<div class="bar-row"><span class="name">🌱 成长</span><span class="bar grow"><i style="width:' + growPct + '%"></i></span><span class="val">' + esc(nextTxt) + '</span></div>';
     html += '</div>';
     if (st.wishCard) {
