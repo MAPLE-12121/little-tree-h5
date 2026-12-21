@@ -140,9 +140,16 @@
   /* 场景画布（和桌面版一样的像素场景） */
   .scene-canvas { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; image-rendering: pixelated; border-radius: 12px; border: 2px solid #1b1116; background: #150d12; margin-bottom: 12px; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4); }
   /* 考卷 */
-  .quiz-opt { display: flex; width: 100%; text-align: left; gap: 10px; align-items: center; font: inherit; font-size: 15px; font-weight: 700; color: var(--ink); background: #241820; border: 2px solid var(--line); border-radius: 12px; padding: 12px 12px; margin-top: 10px; cursor: pointer; }
+  .quiz-opt { display: flex; width: 100%; text-align: left; gap: 10px; align-items: center; font: inherit; font-size: 15px; font-weight: 700; color: var(--ink); background: #241820; border: 2px solid var(--line); border-radius: 12px; padding: 12px 12px; margin-top: 10px; cursor: pointer; transition: border-color 0.12s, background 0.12s, opacity 0.12s, box-shadow 0.12s; }
   .quiz-opt:active { transform: translateY(1px); }
   .quiz-opt .lab { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: #33222c; color: var(--gold); font-size: 13px; font-weight: 800; }
+  /* 点选高亮：选中的选项亮起 + 小弹一下，其它选项淡下去；再点「下一题」才往下走 */
+  .quiz-opt.picked { border-color: var(--gold); background: #3a2530; box-shadow: 0 0 0 2px rgba(240, 178, 62, 0.28), 0 0 16px rgba(240, 178, 62, 0.38); animation: pick-pop 0.22s ease-out; }
+  .quiz-opt.picked .lab { background: var(--gold); color: #2a1a12; }
+  .quiz-opt.picked::after { content: "✓"; margin-left: auto; flex: none; color: var(--gold); font-weight: 900; font-size: 17px; }
+  .quiz-opt.dim { opacity: 0.5; }
+  @keyframes pick-pop { 0% { transform: scale(0.97); } 55% { transform: scale(1.02); } 100% { transform: scale(1); } }
+  .quiz-next { margin-top: 14px; }
   .quiz-progress { font-size: 12px; color: var(--dim); margin: 0 0 6px; }
   .quiz-qtitle { font-size: 17px; font-weight: 800; margin: 0; line-height: 1.5; }
   .quiz-score { font-size: 34px; font-weight: 900; text-align: center; color: var(--gold); margin: 6px 0 2px; }
@@ -211,8 +218,6 @@
   .bless-open { margin-top: 6px; }
   #nyLink { text-align: center; letter-spacing: 0; }
   #nyLink::placeholder { letter-spacing: 0; font-size: 13px; }
-  #treeWriteCard input, #treeWriteCard textarea { margin-top: 8px; }
-  #treeWriteCard .btn { margin-top: 8px; }
   .bless-target { margin: 8px 0 2px; padding: 10px 12px; border-radius: 12px; background: #241820; border: 1px solid var(--gold); font-size: 14px; line-height: 1.6; }
   .bless-code { display: inline-block; padding: 1px 8px; border-radius: 8px; background: #33222c; color: var(--gold); font-weight: 800; letter-spacing: 2px; }
 </style>
@@ -221,7 +226,7 @@
 <div class="wrap">
   <div class="brand">
     <h1>🎄 小树的冬日世界 · 串门</h1>
-    <p>输入朋友的树屋号，来给 TA 的小树浇水、添柴、留一句言</p>
+    <p>给 TA 的小树浇水、添柴、留言；做一套默契题，送一封跨年祝福～</p>
   </div>
 
   <!-- 输入树屋号 -->
@@ -237,7 +242,7 @@
     <div class="gate-or"><span>没有树屋号？</span></div>
     <button id="createBtn" class="btn gold" type="button">🏠 创建我自己的树屋</button>
     <p class="sub" style="margin: 8px 0 0">点一下就能在手机上建一个属于你的树屋，再复制链接发给朋友来串门～
-    <br/>（收到朋友分享的链接/二维码？打开后会直接进入 TA 的树屋。）</p>
+    <br/>（收到朋友分享的树屋链接 / 答题二维码？打开后会直接进去～）</p>
     <div class="gate-or"><span>或者</span></div>
     <button id="gateQuizBtn" class="btn ghost" type="button" style="width: 100%">📝 默契大考验：出题考朋友 / 做朋友的题</button>
   </section>
@@ -248,15 +253,6 @@
     <div class="card" id="treeBlessCard">
       <h2>💌 收到的跨年祝福</h2>
       <div id="treeBlessBody"><p class="sub">加载中…</p></div>
-    </div>
-    <div class="card" id="treeWriteCard" style="display: none">
-      <h2>💌 给 TA 写一封跨年祝福</h2>
-      <p class="sub">你打开了 TA 分享的树屋链接，可以直接写一封祝福送进 TA 的树屋；TA 打开自己的树屋就能看到，要等到 <b>2027 年 1 月 1 日 0 点</b> 跨年的时候才能拆开～</p>
-      <input id="twFrom" maxlength="10" autocomplete="off" placeholder="你的署名（比如：小朱）" />
-      <textarea id="twText" maxlength="40" placeholder="写一句跨年祝福（40 字内）"></textarea>
-      <p id="twErr" class="err"></p>
-      <button id="twMake" class="btn gold" type="button">🔒 送进 TA 的树屋</button>
-      <p id="twOut"></p>
     </div>
     <div id="ownerShare"></div>
     <div class="card" id="treeRankCard">
@@ -283,7 +279,7 @@
     </div>
     <div class="card">
       <h2>默契大考验</h2>
-      <p class="sub">随机抽 10 道默契题：先选出你自己的答案，生成考卷链接发给朋友，让 TA 猜「你会选哪个」～</p>
+      <p class="sub">出题考朋友，或者输入朋友发来的考卷码～</p>
       <button id="treeQuizBtn" class="btn gold" type="button">📝 出题考朋友 / 输入考卷码</button>
     </div>
     <button id="switchBtn" class="btn ghost" type="button">换个树屋号 / 改名字</button>
@@ -534,19 +530,9 @@
         os.innerHTML = '';
       }
     }
-    var twc = $('treeWriteCard');
-    if (twc) {
-      var showTw = !!(code && role !== 'owner');
-      twc.style.display = showTw ? '' : 'none';
-      if (showTw) {
-        var twf = $('twFrom');
-        if (twf && !twf.value) { try { twf.value = localStorage.getItem(NKEY) || ''; } catch (e) {} }
-        var two = $('twOut');
-        if (two) two.innerHTML = '';
-        var twe = $('twErr');
-        if (twe) { twe.className = 'err'; twe.textContent = ''; }
-      }
-    }
+    // 「收到的跨年祝福」只给树屋主人看（访客看不到、也拆不了主人的祝福）
+    var tbc = $('treeBlessCard');
+    if (tbc) tbc.style.display = role === 'owner' ? '' : 'none';
     refreshTreeRank();
     refreshBlessings();
   }
@@ -679,7 +665,6 @@
     $('createBtn').addEventListener('click', createMyTree);
     $('gateQuizBtn').addEventListener('click', showHub);
     $('treeQuizBtn').addEventListener('click', showHub);
-    $('twMake').addEventListener('click', handleTreeWriteSend);
     $('code').addEventListener('keydown', function (e) { if (e.key === 'Enter') enterTree($('code').value, $('nick').value); });
     $('actWater').addEventListener('click', function () { doContribute('water'); });
     $('actFire').addEventListener('click', function () { doContribute('fire'); });
@@ -739,11 +724,6 @@
     } catch (e) { return null; }
   }
 
-  function parseQuizCode(raw) {
-    var p = parseQuizPayload(raw);
-    return p ? p.items : null;
-  }
-
   function startQuiz(rawCode) {
     var payload = parseQuizPayload(rawCode);
     var items = payload ? payload.items : null;
@@ -787,27 +767,41 @@
     $('quizStart').addEventListener('click', function () { quizIdx = 0; quizAnswers = []; renderQuizQuestion(); });
   }
 
+  var quizPick = -1;
   function renderQuizQuestion() {
     var item = quizItems[quizIdx];
     var q = quizBank[item[0]];
+    var last = quizIdx + 1 >= quizItems.length;
+    quizPick = -1;
     var html = '<div class="card">';
     html += '<p class="quiz-progress">第 ' + (quizIdx + 1) + ' / ' + quizItems.length + ' 题 · 猜猜 TA 会选哪个？</p>';
     html += '<p class="quiz-qtitle">' + esc(q.q) + '</p>';
     for (var i = 0; i < q.o.length; i++) {
       html += '<button class="quiz-opt" type="button" data-i="' + i + '"><span class="lab">' + QZ_TITLES[i] + '</span><span>' + esc(q.o[i]) + '</span></button>';
     }
+    html += '<button class="btn primary quiz-next" type="button" id="quizNext" disabled>' + (last ? '看默契度 →' : '下一题 →') + '</button>';
     html += '</div>';
     $('quizRoot').innerHTML = html;
     var btns = $('quizRoot').querySelectorAll('.quiz-opt');
     for (var b = 0; b < btns.length; b++) {
       btns[b].addEventListener('click', function (e) {
         var idx = Number(e.currentTarget.getAttribute('data-i'));
-        quizAnswers.push(idx);
-        quizIdx++;
-        if (quizIdx < quizItems.length) renderQuizQuestion();
-        else renderQuizResult();
+        quizPick = idx;
+        for (var k = 0; k < btns.length; k++) {
+          btns[k].classList.toggle('picked', k === idx);
+          btns[k].classList.toggle('dim', k !== idx);
+        }
+        var nb = $('quizNext');
+        if (nb) nb.disabled = false;
       });
     }
+    $('quizNext').addEventListener('click', function () {
+      if (quizPick < 0) return;
+      quizAnswers.push(quizPick);
+      quizIdx++;
+      if (quizIdx < quizItems.length) renderQuizQuestion();
+      else renderQuizResult();
+    });
     window.scrollTo(0, 0);
   }
 
@@ -895,16 +889,6 @@
     return t.length === 6 ? t : '';
   }
 
-  /* 最近一次做过的默契题（题号 + 选择）：从朋友树屋链接直接写祝福时，也带上这套题 */
-  function lastQuizItems() {
-    try {
-      var raw = localStorage.getItem('lt_h5_lastquiz_items');
-      var arr = raw ? JSON.parse(raw) : [];
-      if (Array.isArray(arr) && arr.length) return arr.slice(0, 20);
-    } catch (e) {}
-    return [];
-  }
-
   function setupNyWriteCard() {
     var linkEl = $('nyLink');
     var fromEl = $('nyFrom');
@@ -919,8 +903,6 @@
         var lastTo = localStorage.getItem('lt_h5_friend_tree') || localStorage.getItem('lt_h5_bless_to');
         if (!linkEl.value && lastTo) linkEl.value = lastTo;
       }
-      var mine = nyItemsFromQuiz();
-      if (mine.length) localStorage.setItem('lt_h5_lastquiz_items', JSON.stringify(mine));
     } catch (e) {}
     btn.addEventListener('click', function () {
       var err = $('nyErr');
@@ -970,40 +952,12 @@
     });
   }
 
-  /* 直接打开朋友分享的树屋链接（?code=XXXXXX）→ 在 TA 的树屋页写祝福 */
-  function handleTreeWriteSend() {
-    var err = $('twErr');
-    var out = $('twOut');
-    var fromEl = $('twFrom');
-    var textEl = $('twText');
-    var btn = $('twMake');
-    if (!code || !btn) return;
-    var text = (textEl.value || '').trim().replace(/\s+/g, ' ').slice(0, 40);
-    var from = (fromEl.value || '').trim().replace(/\s+/g, ' ').slice(0, 10) || '神秘朋友';
-    if (!text) { if (err) { err.className = 'err'; err.textContent = '先写一句祝福语吧～'; } textEl.focus(); return; }
-    var items = lastQuizItems();
-    btn.disabled = true;
-    if (err) { err.className = 'sub'; err.textContent = '正在送进树屋…'; }
-    rpc('send_tree_blessing', { p_code: code, p_from: from, p_text: text, p_items: items }).then(function (res) {
-      if (!res || !res.ok) throw new Error('fail');
-      try { localStorage.setItem('lt_h5_ranknick', from); } catch (e) {}
-      if (err) { err.className = 'err'; err.textContent = ''; }
-      if (out) out.innerHTML = '<p class="ny-ok">🎉 祝福已经送进这棵树屋啦！TA 打开自己的树屋就能看到～</p>';
-      if (textEl) textEl.value = '';
-      refreshBlessings();
-    }).catch(function () {
-      if (err) { err.className = 'err'; err.textContent = '发送失败：网络不太好，或祝福信箱还没初始化，稍后再试试～'; }
-    }).then(function () {
-      btn.disabled = false;
-    });
-  }
-
   /* ---------------- 树屋里的跨年祝福（?code= 树屋页）：朋友送进来的祝福，跨年那一刻起点一下就能直接拆开 ---------------- */
   var treeBlessings = [];
   var nyBlessId = null;
 
   function refreshBlessings() {
-    if (!code) return;
+    if (!code || role !== 'owner') return;
     rpc('get_tree_blessings', { p_code: code }).then(function (res) {
       var body = $('treeBlessBody');
       if (!body) return;
@@ -1141,6 +1095,8 @@
     if (tree && tree.state && typeof tree.state.quizCode === 'string' && tree.state.quizCode.indexOf('QZ1-') === 0) {
       return tree.state.quizCode.replace(/[ \t\r\n]+/g, '');
     }
+    // 只有树屋主人才回落到本机记住的考卷；访客在别人树屋不该看到自己的考卷榜
+    if (role !== 'owner') return '';
     try { return localStorage.getItem('lt_h5_myquiz') || localStorage.getItem('lt_h5_lastquiz') || ''; } catch (e) { return ''; }
   }
 
@@ -1335,25 +1291,40 @@
     });
   }
 
+  var makePick = -1;
   function renderMakeQuestion() {
     var q = makeQs[makeIdx];
+    var last = makeIdx + 1 >= makeQs.length;
+    makePick = -1;
     var html = '<div class="card">';
     html += '<p class="quiz-progress">出题考朋友 · 第 ' + (makeIdx + 1) + ' / ' + makeQs.length + ' 题 · 选出你自己的答案</p>';
     html += '<p class="quiz-qtitle">' + esc(q.q) + '</p>';
     for (var i = 0; i < q.o.length; i++) {
       html += '<button class="quiz-opt" type="button" data-i="' + i + '"><span class="lab">' + QZ_TITLES[i] + '</span><span>' + esc(q.o[i]) + '</span></button>';
     }
+    html += '<button class="btn primary quiz-next" type="button" id="makeNext" disabled>' + (last ? '生成我的考卷 →' : '下一题 →') + '</button>';
     html += '</div>';
     $('quizRoot').innerHTML = html;
     var btns = $('quizRoot').querySelectorAll('.quiz-opt');
     for (var b = 0; b < btns.length; b++) {
       btns[b].addEventListener('click', function (e) {
-        makePicked.push([makeQs[makeIdx].id, Number(e.currentTarget.getAttribute('data-i'))]);
-        makeIdx++;
-        if (makeIdx < makeQs.length) renderMakeQuestion();
-        else renderMakeDone();
+        var idx = Number(e.currentTarget.getAttribute('data-i'));
+        makePick = idx;
+        for (var k = 0; k < btns.length; k++) {
+          btns[k].classList.toggle('picked', k === idx);
+          btns[k].classList.toggle('dim', k !== idx);
+        }
+        var nb = $('makeNext');
+        if (nb) nb.disabled = false;
       });
     }
+    $('makeNext').addEventListener('click', function () {
+      if (makePick < 0) return;
+      makePicked.push([makeQs[makeIdx].id, makePick]);
+      makeIdx++;
+      if (makeIdx < makeQs.length) renderMakeQuestion();
+      else renderMakeDone();
+    });
     window.scrollTo(0, 0);
   }
 
